@@ -1,0 +1,224 @@
+// Tiny pixel-art toolkit: materials with shaded ramps, shape fills, outlines,
+// rim light, emissive glow, 15-bit color, and a dependency-free PNG encoder.
+import { deflateSync } from 'node:zlib';
+
+export const W = 80, H = 80;
+const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]].map((r) => r.map((v) => (v + 0.5) / 16));
+export const bayer = (x, y) => BAYER[y & 3][x & 3];
+export const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+
+// ---------- color ----------
+export function hex(h) {
+  if (Array.isArray(h)) return h;
+  h = h.replace('#', '');
+  if (h.length === 3) h = h.split('').map((c) => c + c).join('');
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+}
+export const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+function rgb2hsl([r, g, b]) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
+  if (mx === mn) return [0, 0, l];
+  const d = mx - mn, s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+  const h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s, l];
+}
+function hsl2rgb(h, s, l) {
+  const k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+  const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
+  return [f(0), f(8), f(4)].map((v) => Math.round(v * 255));
+}
+const toward = (h, t, amt) => { const d = ((t - h + 540) % 360) - 180; return (h + d * amt + 360) % 360; };
+// 5 shades: 0 outline, 1 shadow, 2 dark mid, 3 base, 4 highlight. Shadows drift cool, highlights warm.
+export function ramp(c) {
+  const [h, s, l] = rgb2hsl(hex(c));
+  return [-0.36, -0.2, -0.09, 0, 0.13].map((o) => {
+    const t = o < 0 ? -o / 0.36 : o / 0.13;
+    const hh = s < 0.06 ? h : o < 0 ? toward(h, 245, (o < -0.3 ? 0.12 : 0.2) * t) : toward(h, 50, 0.16 * t);
+    const ss = o < -0.3 ? s * 0.55 : clamp(s + (o < 0 ? 0.08 * t : -0.05 * t));
+    return hsl2rgb(hh, ss, clamp(l + o * (o > 0 && l > 0.8 ? 0.5 : 1), 0.035, 0.97));
+  });
+}
+export const shade = (c, dl) => { const [h, s, l] = rgb2hsl(hex(c)); return hsl2rgb(h, s, clamp(l + dl)); };
+
+// ---------- deterministic noise ----------
+export function rng(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+export function hashStr(s) { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; }
+export const noise = (x, y, s = 0) => { let h = Math.imul((x | 0) * 374761393 + (y | 0) * 668265263 + s * 2246822519, 1274126177); h ^= h >>> 13; return ((Math.imul(h, 1103515245) >>> 0) % 10000) / 10000; };
+
+// ---------- shapes (tests take pixel-center coordinates) ----------
+export const ell = (cx, cy, rx, ry) => (x, y) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
+export const rect = (x0, y0, x1, y1) => (x, y) => x >= x0 && x < x1 && y >= y0 && y < y1;
+export function poly(pts) {
+  return (x, y) => {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, yi] = pts[i], [xj, yj] = pts[j];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  };
+}
+export const and = (...f) => (x, y) => f.every((t) => t(x, y));
+export const or = (...f) => (x, y) => f.some((t) => t(x, y));
+export const not = (f) => (x, y) => !f(x, y);
+// thick polyline / bezier as a union of discs
+export function stroke(pts, r0, r1 = r0) {
+  return (x, y) => {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [ax, ay] = pts[i], [bx, by] = pts[i + 1];
+      const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy || 1;
+      const t = clamp(((x - ax) * dx + (y - ay) * dy) / L);
+      const r = r0 + (r1 - r0) * ((i + t) / (pts.length - 1));
+      if ((x - ax - t * dx) ** 2 + (y - ay - t * dy) ** 2 <= r * r) return true;
+    }
+    return false;
+  };
+}
+export function bez(p0, p1, p2, n = 12) {
+  return Array.from({ length: n + 1 }, (_, i) => { const t = i / n, u = 1 - t; return [u * u * p0[0] + 2 * u * t * p1[0] + t * t * p2[0], u * u * p0[1] + 2 * u * t * p1[1] + t * t * p2[1]]; });
+}
+
+// ---------- lighting ----------
+const LV = (() => { const v = [-0.52, -0.62, 0.58]; const n = Math.hypot(...v); return v.map((c) => c / n); })();
+export const sphere = (cx, cy, rx, ry, amb = 0.2) => (x, y) => {
+  let nx = (x - cx) / rx, ny = (y - cy) / ry, d = nx * nx + ny * ny;
+  if (d > 1) { const k = 1 / Math.sqrt(d); nx *= k; ny *= k; d = 1; }
+  const nz = Math.sqrt(1 - d);
+  return amb + (1 - amb) * Math.max(0, nx * LV[0] + ny * LV[1] + nz * LV[2]);
+};
+export const cyl = (cx, hw, top, amb = 0.18) => (x, y) => {
+  const nx = clamp((x - cx) / hw, -0.98, 0.98);
+  const ny = y < top + 10 ? -0.75 * (1 - (y - top) / 10) : 0.12;
+  const nz = Math.sqrt(Math.max(0.02, 1 - nx * nx));
+  const n = Math.hypot(nx, ny, nz);
+  return (amb + (1 - amb) * Math.max(0, (nx * LV[0] + ny * LV[1] + nz * LV[2]) / n)) * (1 - (y - top) / 160);
+};
+export const flat = (v) => () => v;
+// exact ramp index k (0..4) without dithering
+export const K = (k) => (k <= 0 ? -1 : (k - 1) / 3.999 + 1e-4);
+
+// ---------- canvas ----------
+export class Canvas {
+  constructor(seed) {
+    this.bg = Array.from({ length: W * H }, () => [0, 0, 0]);
+    this.mat = new Int16Array(W * H).fill(-1);
+    this.lum = new Float32Array(W * H);
+    this.layer = new Int32Array(W * H);
+    this.mats = [];
+    this.cache = new Map();
+    this.layerN = 0;
+    this.glows = [];
+    this.r = rng(seed);
+    this.seed = seed;
+  }
+  m(color, opts = {}) {
+    const key = `${color}|${opts.line !== false}`;
+    if (!this.cache.has(key)) { this.cache.set(key, this.mats.length); this.mats.push({ ramp: ramp(color), line: opts.line !== false }); }
+    return this.cache.get(key);
+  }
+  e(color) {
+    const key = `E${color}`;
+    if (!this.cache.has(key)) { this.cache.set(key, this.mats.length); this.mats.push({ emit: hex(color), line: false }); }
+    return this.cache.get(key);
+  }
+  fill(test, m, sh = flat(0.6), opt = {}) {
+    this.layerN++;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (!test(x + 0.5, y + 0.5)) continue;
+      const i = y * W + x;
+      if (opt.only && !opt.only(i)) continue;
+      this.mat[i] = m; this.lum[i] = typeof sh === 'function' ? sh(x + 0.5, y + 0.5) : sh; this.layer[i] = this.layerN;
+    }
+  }
+  px(x, y, m, l = 0.6) {
+    x = Math.round(x); y = Math.round(y);
+    if (x < 0 || y < 0 || x >= W || y >= H) return;
+    const i = y * W + x; this.mat[i] = m; this.lum[i] = l; this.layer[i] = ++this.layerN;
+  }
+  // tweak lum of existing pixels (shadows, textures)
+  adjust(test, fn) {
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      if (this.mat[i] >= 0 && test(x + 0.5, y + 0.5, i)) this.lum[i] = fn(this.lum[i], x, y, i);
+    }
+  }
+  glow(x, y, r, color, k = 0.5) { this.glows.push({ x, y, r, c: hex(color), k }); }
+  bgFill(fn) { for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) this.bg[y * W + x] = fn(x, y, this.bg[y * W + x]); }
+
+  render({ rim = null, ghost = 0 } = {}) {
+    const N = W * H, isFig = (i) => this.mat[i] >= 0;
+    const idx = new Int8Array(N).fill(-1);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x, m = this.mats[this.mat[i]];
+      if (!m || m.emit) continue;
+      const l = this.lum[i];
+      if (l < 0) { idx[i] = 0; continue; }
+      const v = clamp(l) * 3.999, b = Math.floor(v), f = clamp((v - b - 0.5) * 4 + 0.5);
+      idx[i] = 1 + Math.min(3, b + (f > bayer(x, y) ? 1 : 0));
+    }
+    // selective outline: silhouette edges, plus edges of later shapes over earlier, different materials
+    const outline = new Uint8Array(N);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x, mi = this.mat[i], m = this.mats[mi];
+      if (!m || !m.line) continue;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const X = x + dx, Y = y + dy;
+        if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
+        const j = Y * W + X, mj = this.mat[j];
+        if (mj < 0 || (mj !== mi && this.layer[j] < this.layer[i] && !this.mats[mj].emit)) { outline[i] = 1; break; }
+      }
+    }
+    for (let i = 0; i < N; i++) if (outline[i]) idx[i] = 0;
+    const out = this.bg.map((c) => c.slice());
+    const rimC = rim && hex(rim);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      if (!isFig(i)) continue;
+      const m = this.mats[this.mat[i]];
+      let c = m.emit ? m.emit : m.ramp[idx[i]];
+      if (rimC && !m.emit && !outline[i] && x + 2 < W && outline[i + 1] && !isFig(i + 2)) c = mix(c, rimC, 0.6);
+      if (rimC && !m.emit && !outline[i] && y > 1 && x + 1 < W && outline[i - W + 1] && !isFig(i - 2 * W + 2) && idx[i] >= 3) c = mix(c, rimC, 0.35);
+      out[i] = ghost && !m.emit ? mix(out[i], c, 1 - ghost) : c;
+    }
+    // emissive bleed
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const m = this.mats[this.mat[y * W + x]];
+      if (!m?.emit) continue;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
+        const j = Y * W + X; if (this.mats[this.mat[j]]?.emit) continue;
+        out[j] = mix(out[j], m.emit, dx && dy ? 0.12 : 0.22);
+      }
+    }
+    // soft glows, quantized to dithered steps for the 16-bit look
+    for (const g of this.glows) {
+      for (let y = Math.max(0, Math.floor(g.y - g.r)); y < Math.min(H, g.y + g.r); y++) for (let x = Math.max(0, Math.floor(g.x - g.r)); x < Math.min(W, g.x + g.r); x++) {
+        const d = Math.hypot(x + 0.5 - g.x, y + 0.5 - g.y) / g.r; if (d >= 1) continue;
+        const a = g.k * (1 - d) ** 2, q = Math.floor(a * 6 + bayer(x, y)) / 6;
+        if (q > 0) out[y * W + x] = mix(out[y * W + x], g.c, Math.min(0.85, q));
+      }
+    }
+    // 15-bit color, like the SNES/Genesis-era palettes
+    return out.map((c) => c.map((v) => (v >> 3) * 8 + (v >> 3) / 4 | 0));
+  }
+}
+
+// ---------- PNG ----------
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(buf) { let c = 0xffffffff; for (const b of buf) c = CRC[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+function chunk(type, data) {
+  const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+  const td = Buffer.concat([Buffer.from(type), data]);
+  const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(td));
+  return Buffer.concat([len, td, crc]);
+}
+export function png(pixels, w, h) {
+  const raw = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++) { raw[y * (w * 3 + 1)] = 0; for (let x = 0; x < w; x++) { const c = pixels[y * w + x]; raw.set(c, y * (w * 3 + 1) + 1 + x * 3); } }
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
+}

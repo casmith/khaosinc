@@ -193,3 +193,10 @@ a.button:hover { border-color: var(--accent); }
 @keyframes blink { 50% { background: var(--warn); color: #320; } }
 .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--panel2); border: 1px solid var(--line); border-left: 3px solid var(--good); padding: 10px 16px; border-radius: 8px; z-index: 100; box-shadow: 0 6px 24px rgba(0,0,0,.5); }
 .toast.bad { border-left-color: var(--bad); }
+
+/* pixel-art crew portraits */
+.crew-face { background: #0b1022; box-shadow: 0 0 0 1px rgba(255,255,255,.08); }
+.crew-face.crisp { image-rendering: pixelated; }
+.card .crew-face { border-radius: 6px; }
+.card .hireface { display: flex; justify-content: center; }
+.card .hirename { align-self: center; text-align: center; }

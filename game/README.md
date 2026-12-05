@@ -72,6 +72,18 @@ After adding or removing tracks, regenerate the playlist:
 node tools/make-playlist.mjs
 ```
 
+## Crew portraits
+
+The 90 crew portraits in `src/ui/portraits/` are 80×80 pixel art, drawn in code in a 16-bit style
+(15-bit color, 4-shade ramps, selective outlines, dithering, neon rim light). Each crew's look is
+described in `tools/portrait-specs.mjs`: metatype, hair, eyes, cyberware, outfit, extras and backdrop.
+Regenerate them, plus the contact sheet at `docs/portraits.png`:
+
+```sh
+node tools/make-portraits.mjs            # all crews
+node tools/make-portraits.mjs ancients   # just one
+```
+
 Headless balance check (all-AI games):
 
 ```sh
@@ -88,6 +100,7 @@ src/engine/ai.js     rival bosses
 src/engine/view.js   per-player redacted views, orders as data (shared by client and server)
 src/ui/              DOM UI (main.js, net.js multiplayer client, art.js, music.js, style.css)
 server/              Node server: static files, REST + SSE API (index.mjs), rooms.mjs, store.mjs
+tools/               make-portraits.mjs (+ portrait.mjs, pixel.mjs, portrait-specs.mjs), make-playlist.mjs
 tests/               engine.test.mjs, net.test.mjs, sim.mjs (AI-vs-AI simulation)
 deploy/k8s/          Kubernetes manifest
 ```

@@ -10,7 +10,8 @@ import { api, Session, playerName, setPlayerName, seatFor, saveSeat, forgetSeat 
 import { districtArt, portrait, gearIcon, venueIcon, skyline, sfx, toggleSound, soundOn, DRONE_ICON } from './art.js';
 import { music, start as startMusic, next as nextTrack, prev as prevTrack, setEnabled as setMusic, setVolume, trackLabel } from './music.js';
 
-const crewFace = (type, size = 44) => portrait(type, CREW_BY_ID[type].base, size);
+// Crew portraits are 80×80 pixel art from tools/make-portraits.mjs; integer sizes keep them crisp.
+const crewFace = (type, size = 40) => `<img class="portrait crew-face ${size % 80 === 0 ? 'crisp' : ''}" src="src/ui/portraits/${type}.png" width="${size}" height="${size}" alt="${esc(CREW_BY_ID[type]?.name || '')}" loading="lazy" onerror="this.style.visibility='hidden'">`;
 const bossFace = (p, size = 22) => portrait(`boss-${p.id}-${p.name}`, {}, size);
 
 const app = document.getElementById('app');
@@ -295,7 +296,7 @@ function renderHire() {
       const fired = me.fires.includes(slot);
       const top = Object.entries(b).filter(([, v]) => v !== 0).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1])).slice(0, 5);
       return h`<div class="card ${picked ? 'picked' : ''}">
-        <div class="row" style="justify-content:flex-start;flex-wrap:nowrap">${crewFace(id, 40)}<b>${esc(def.name)}</b></div>
+        <div class="hireface">${crewFace(id, 80)}</div><b class="hirename">${esc(def.name)}</b>
         <div class="blurb">${esc(def.blurb)}</div>
         <div class="dim">${top.map(([k, v]) => `${STAT_LABELS[k]} ${signed(v)}`).join(' · ')}</div>
         <div class="row"><span class="good">$${def.cost}</span><span class="${def.upkeep > 0 ? 'bad' : 'good'}">upkeep ${def.upkeep}</span></div>
