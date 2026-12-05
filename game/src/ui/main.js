@@ -1,0 +1,1055 @@
+import { CREW_BY_ID, GEAR_BY_ID, SCENARIOS, TIME_LIMITS, STAT_LABELS, STATS, BOSS_COLORS } from '../engine/data.js';
+import {
+  newGame, resolveTurn, ORDERS, availableOrders, setOrder, studyOptions, buyOptions, neighbors, districtName,
+  crewsIn, canSee, effective, combatRating, districtSupport, districtTolerance, venueDef, techCap, projectedIncome,
+  hire, cancelHire, canHireInto, gearPrice, studyCost, score, turnDate, TUNING, coords,
+} from '../engine/rules.js';
+import { planAI } from '../engine/ai.js';
+import { viewFor, collectOrders, applyOrders } from '../engine/view.js';
+import { api, Session, playerName, setPlayerName, seatFor, saveSeat, forgetSeat } from './net.js';
+import { districtArt, portrait, gearIcon, venueIcon, skyline, sfx, toggleSound, soundOn, DRONE_ICON } from './art.js';
+import { music, start as startMusic, next as nextTrack, prev as prevTrack, setEnabled as setMusic, setVolume, trackLabel } from './music.js';
+
+const crewFace = (type, size = 44) => portrait(type, CREW_BY_ID[type].base, size);
+const bossFace = (p, size = 22) => portrait(`boss-${p.id}-${p.name}`, {}, size);
+
+const app = document.getElementById('app');
+const SAVE_KEY = 'blacktide-save';
+// `game` is always the current seat's *view*: local hotseat and multiplayer render the same way.
+let game = null;
+let local = null;   // full engine state in local/hotseat mode
+let net = null;     // { session, meta, chat, unread, sentDraft } in multiplayer mode
+let screen = 'setup'; // setup | lobby | waiting | paused | game
+let ui = { sel: null, me: 0, modal: null, expanded: {} };
+let setup = { scenario: 'wealth', timeLimit: 52, difficulty: 1, humans: 1 };
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const h = (strings, ...vals) => strings.reduce((a, s, i) => a + s + (i < vals.length ? vals[i] : ''), '');
+const signed = (n) => (n > 0 ? `+${n}` : `${n}`);
+
+// ---------------- setup screen ----------------
+function renderSetup() {
+  const saved = localStorage.getItem(SAVE_KEY);
+  app.innerHTML = h`
+  <div class="setup">
+    <div class="hero">${skyline()}<div class="logo">BLACKTIDE</div></div>
+    <div class="tagline">2071. The sea took the lower city and the law went with it. Six bosses want what's left.</div>
+    <h3>Scenario</h3>
+    <div class="choices">${Object.entries(SCENARIOS).map(([k, s]) => h`
+      <button class="choice ${setup.scenario === k ? 'on' : ''}" data-scn="${k}"><b>${s.name}</b><small>${s.blurb}</small></button>`).join('')}
+    </div>
+    <div class="row" style="margin-bottom:16px">
+      <h3 style="margin:0">Length</h3>
+      ${TIME_LIMITS.map((t) => h`<button class="${setup.timeLimit === t ? 'primary' : ''}" data-tl="${t}" ${SCENARIOS[setup.scenario].timed ? '' : 'disabled'}>${t === 26 ? '6 months' : t === 52 ? '1 year' : t === 104 ? '2 years' : '4 years'}</button>`).join('')}
+    </div>
+    <div class="row" style="margin-bottom:16px">
+      <h3 style="margin:0">Rivals</h3>
+      ${['Pushover', 'Hustler', 'Kingpin', 'Psychopath'].map((n, i) => h`<button class="${setup.difficulty === i ? 'primary' : ''}" data-diff="${i}">${n}</button>`).join('')}
+    </div>
+    <div class="row" style="margin-bottom:24px">
+      <h3 style="margin:0">Human players (hotseat)</h3>
+      ${[1, 2, 3, 4].map((n) => h`<button class="${setup.humans === n ? 'primary' : ''}" data-hum="${n}">${n}</button>`).join('')}
+    </div>
+    <div class="row">
+      <button class="primary" id="start">Take the city</button>
+      <button id="mp">Multiplayer</button>
+      ${saved ? '<button id="load">Continue saved game</button>' : ''}
+      <span class="spacer"></span>
+      <button id="howto">How to play</button>
+    </div>
+  </div>`;
+  app.querySelectorAll('[data-scn]').forEach((b) => (b.onclick = () => { setup.scenario = b.dataset.scn; renderSetup(); }));
+  app.querySelectorAll('[data-tl]').forEach((b) => (b.onclick = () => { setup.timeLimit = +b.dataset.tl; renderSetup(); }));
+  app.querySelectorAll('[data-diff]').forEach((b) => (b.onclick = () => { setup.difficulty = +b.dataset.diff; renderSetup(); }));
+  app.querySelectorAll('[data-hum]').forEach((b) => (b.onclick = () => { setup.humans = +b.dataset.hum; renderSetup(); }));
+  app.querySelector('#start').onclick = () => {
+    startMusic();
+    local = newGame({ ...setup, seed: (Math.random() * 2 ** 31) | 0 });
+    ui = { sel: local.players[0].home, me: 0, modal: null, expanded: {} };
+    showLocal(0);
+    render();
+  };
+  app.querySelector('#mp').onclick = () => { startMusic(); openLobby(); };
+  const load = app.querySelector('#load');
+  if (load) load.onclick = () => {
+    startMusic(); local = JSON.parse(saved);
+    const first = firstLocalHuman();
+    ui = { sel: local.players[first].home, me: first, modal: null, expanded: {} };
+    showLocal(first); render(); };
+  app.querySelector('#howto').onclick = () => { ui.modal = 'help'; renderModal(); };
+}
+
+const firstLocalHuman = () => Math.max(0, local.players.findIndex((p) => p.human && p.alive));
+function showLocal(seat) { net = null; screen = 'game'; ui.me = seat; game = viewFor(local, seat); }
+const locked = () => !!net && (!!net.meta?.seats[ui.me]?.done || net.meta?.status !== 'playing' || !game?.players[ui.me]?.alive);
+
+// ---------------- main screen ----------------
+function render() {
+  if (screen === 'lobby') return renderLobby();
+  if (screen === 'waiting') return renderWaiting();
+  if (screen === 'paused') return renderPaused();
+  if (!game) return renderSetup();
+  const me = game.players[ui.me];
+  const inc = projectedIncome(game, ui.me);
+  const scn = SCENARIOS[game.scenario];
+  const left = scn.timed ? Math.max(0, game.timeLimit - game.turn + 1) : null;
+  app.innerHTML = h`
+  <div class="game">
+    <div class="topbar">
+      <div class="logo">BLACKTIDE</div>
+      <div class="stat"><small>${esc(scn.name)}</small><b>${turnDate(game.turn)}${left !== null ? ` <span class="dim">· ${left} left</span>` : ''}</b></div>
+      <div class="stat"><small>Cash</small><b class="${me.cash < 0 ? 'bad' : ''}">$${me.cash}</b></div>
+      <div class="stat"><small>Next turn</small><b class="${inc.net >= 0 ? 'good' : 'bad'}">${signed(inc.net)}</b></div>
+      <div class="stat"><small>Score</small><b>${score(game, ui.me)}</b></div>
+      <div class="bosses">${bossBar()}</div>
+      <span class="spacer"></span>
+      ${net ? `<span id="timer" class="timer"></span><button id="comlink" class="small ${net.unread ? 'blink' : ''}" title="Comlink">✉${net.unread ? ` ${net.unread}` : ''}</button>` : ''}
+      ${musicControls('top')}<button id="sound" class="small" title="Sound effects">${soundOn ? '🔊' : '🔇'}</button><button id="menu" class="small">Menu</button>
+      <span id="endwrap">${endButton(me)}</span>
+    </div>
+    <div class="mapwrap"><div class="map">${game.districts.map(renderTile).join('')}</div></div>
+    <div class="side">
+      ${renderDistrict()}
+      ${renderHire()}
+    </div>
+  </div>`;
+  bind();
+  if (locked()) app.querySelectorAll('.side select, .side input, .side button:not([data-expand])').forEach((el) => { el.disabled = true; });
+  if (net) { tickTimer(); scheduleDraft(); }
+  renderModal();
+}
+
+function bossBar() {
+  return game.players.map((p) => h`
+        <div class="boss ${p.id === ui.me ? 'me' : ''} ${p.alive ? '' : 'dead'}" style="color:${p.color}" title="Rank ${p.rank}${net ? seatTitle(p.id) : ''}">
+          ${bossFace(p)}<span style="color:var(--text)">${esc(p.name)}</span><span class="rank">#${p.rank}</span>${net ? seatLight(p.id) : ''}
+        </div>`).join('');
+}
+
+function endButton(me) {
+  if (game.over) return `<button class="primary" id="newgame">${net ? 'Back to lobby' : 'New game'}</button>`;
+  if (net) {
+    if (!me.alive) return '<button class="primary" disabled>Eliminated</button>';
+    if (net.meta?.seats[ui.me]?.done) {
+      const waiting = net.meta.seats.filter((s) => s.type === 'human' && !s.caretaker && s.alive && !s.done).length;
+      return `<button class="primary" disabled>Waiting for ${waiting}…</button>`;
+    }
+    return '<button class="primary" id="end">Done</button>';
+  }
+  return `<button class="primary" id="end">End turn${local.players.filter((p) => p.human && p.alive).length > 1 ? ` (${esc(me.name)})` : ''}</button>`;
+}
+
+function renderTile(d) {
+  const owner = d.owner !== null ? game.players[d.owner] : null;
+  const mine = crewsIn(game, d.id, ui.me);
+  const foes = game.crews.filter((c) => c.district === d.id && c.owner !== ui.me && canSee(game, ui.me, c));
+  const idle = mine.some((c) => !c.order);
+  const myVenues = d.owner === ui.me ? d.venues.filter((v) => v.owned && v.type !== 'hq').length : 0;
+  const movers = game.crews.filter((c) => c.owner === ui.me && c.order?.kind === 'move' && c.district === d.id);
+  const sel = ui.sel !== null && game.districts[ui.sel];
+  const isTarget = sel && game.crews.some((c) => c.owner === ui.me && c.district === ui.sel && c.order?.kind === 'move' && c.order.target === d.id);
+  return h`
+  <div class="tile ${ui.sel === d.id ? 'sel' : ''} ${isTarget ? 'target' : ''}" data-d="${d.id}" title="${districtName(d.id)} · tier ${d.tier}">
+    ${districtArt(d)}
+    ${owner ? `<div class="fill" style="background:${owner.color}"></div><div class="border" style="border-color:${owner.color}"></div>` : ''}
+    ${d.heart && game.scenario === 'heart' ? '<div class="heart"></div>' : ''}
+    <span class="name">${districtName(d.id)}</span>
+    <span class="tier">${'◆'.repeat(d.tier)}</span>
+    ${d.venues.some((v) => v.type === 'hq') ? '<span class="hq">⌂</span>' : ''}
+    ${movers.length ? `<span class="arrow">${arrowFor(d.id, movers[0].order.target)}</span>` : ''}
+    <div class="icons">
+      ${mine.length ? `<span class="badge ${idle ? 'idle' : 'mine'}">${mine.length}${idle ? '?' : ''}</span>` : ''}
+      ${foes.length ? `<span class="badge foe">${foes.length}</span>` : ''}
+      ${d.cops ? `<span class="badge cops">${DRONE_ICON}${d.cops}</span>` : ''}
+      ${myVenues ? `<span class="badge ven">${'▪'.repeat(myVenues)}</span>` : ''}
+    </div>
+  </div>`;
+}
+
+function arrowFor(from, to) {
+  const [x1, y1] = coords(from), [x2, y2] = coords(to);
+  const k = `${Math.sign(x2 - x1)},${Math.sign(y2 - y1)}`;
+  return { '1,0': '→', '-1,0': '←', '0,1': '↓', '0,-1': '↑', '1,1': '↘', '-1,-1': '↖', '1,-1': '↗', '-1,1': '↙' }[k] || '';
+}
+
+function renderDistrict() {
+  if (ui.sel === null) return '<div class="panel dim">Select a district.</div>';
+  const d = game.districts[ui.sel];
+  const owner = d.owner !== null ? game.players[d.owner] : null;
+  const mine = crewsIn(game, d.id, ui.me);
+  const foes = game.crews.filter((c) => c.district === d.id && c.owner !== ui.me && canSee(game, ui.me, c));
+  const showVenues = d.owner === ui.me;
+  return h`
+  <div class="panel">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <h2>District ${districtName(d.id)}</h2>
+      <span style="color:${owner ? owner.color : 'var(--dim)'}">${owner ? esc(owner.name) : 'Unclaimed'}</span>
+    </div>
+    <div class="kv">
+      <div><small>Tier</small>${d.tier}</div>
+      <div><small>Tolerance</small>${districtTolerance(game, d.id)}${d.tolAdj ? ` <span class="dim">(${signed(d.tolAdj)})</span>` : ''}</div>
+      <div><small>Support</small>${owner ? districtSupport(game, d.id) : '–'}</div>
+      <div><small>Raids (5t)</small>${d.raids.length}${d.cops ? ` <span class="warn">· patrol ${d.cops}t</span>` : ''}</div>
+    </div>
+    <h3>Venues</h3>
+    ${d.venues.map((v) => {
+      const def = venueDef(v);
+      const known = showVenues || v.type === 'hq';
+      const fx = [def.cash && `$${signed(def.cash)}`, def.support && `support ${signed(def.support)}`, def.heat && `tol ${signed(def.heat)}`,
+        ...Object.entries(def.mods).map(([k, val]) => `${STAT_LABELS[k]} ${signed(val)}`), def.special === 'lab' && 'lab (tech 10)', def.special === 'college' && 'college (tech 8)', def.special === 'workshop' && 'gear -33%'].filter(Boolean).join(' · ');
+      return h`<div class="venue ${v.owned && d.owner === ui.me ? 'owned' : ''}">
+        <div class="vname">${venueIcon(v.type)}<div><div>${esc(def.name)}</div><div class="fx">${esc(fx)}</div></div></div>
+        <div class="dim" style="text-align:right;min-width:70px">${v.type === 'hq' ? (d.owner === ui.me ? '<span class="good">yours</span>' : '<span class="dim">safehouse</span>') : v.owned && known ? '<span class="good">yours</span>' : `resist ${v.resist}/${def.resist}`}</div>
+      </div>`;
+    }).join('')}
+    <h3 style="margin-top:12px">Your crews (${mine.length}/${TUNING.maxCrewsPerDistrict})</h3>
+    ${mine.length > 1 ? renderGroupOrder(mine) : ''}
+    ${mine.map(renderCrew).join('') || '<div class="dim">None here.</div>'}
+    ${foes.length ? h`<h3 style="margin-top:12px">Spotted rivals</h3>${foes.map(renderFoe).join('')}` : ''}
+  </div>`;
+}
+
+function renderGroupOrder(mine) {
+  const common = ['hustle', 'claim', 'rest', 'laylow', 'payoff'].filter((k) => mine.every((c) => availableOrders(game, c).includes(k)));
+  return h`<div class="row" style="margin-bottom:8px"><span class="dim">All here:</span>
+    ${common.map((k) => `<button class="small" data-group="${k}">${ORDERS[k].label}</button>`).join('')}</div>`;
+}
+
+function renderCrew(c) {
+  const def = CREW_BY_ID[c.type];
+  const s = effective(game, c);
+  const opts = availableOrders(game, c);
+  const o = c.order;
+  const open = ui.expanded[c.id];
+  return h`
+  <div class="crew ${o ? '' : 'noorder'}">
+    <div class="crewtop">${crewFace(c.type)}<div class="crewmain">
+    <div class="head"><b>${esc(def.name)}</b><span class="dim">⚔${combatRating(game, c)} ⛨${s.armor} · upkeep ${def.upkeep} · tech ${techCap(game, c)}/${def.tech}</span></div>
+    <div class="force ${c.force < 6 ? 'hurt' : ''}">${Array.from({ length: 10 }, (_, i) => `<i class="${i < c.force ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="gear">${['weapon', 'armor', 'gadget'].map((slot) => {
+      const g = c.gear[slot] && GEAR_BY_ID[c.gear[slot]];
+      return `<span class="${g ? 'has' : ''}" title="${g ? esc(g.blurb) : ''}">${gearIcon(g ? g.type : slot === 'weapon' ? 'weapon' : slot)}${g ? esc(g.name) : slot}</span>`;
+    }).join('')}<button class="small" data-expand="${c.id}">${open ? 'less' : 'stats'}</button></div></div></div>
+    ${open ? h`<div class="stats">${STATS.map((k) => `<div><small>${STAT_LABELS[k].slice(0, 5)}</small>${s[k]}</div>`).join('')}</div>` : ''}
+    <div class="orders">
+      <select data-order="${c.id}">
+        <option value="">— order —</option>
+        ${opts.map((k) => `<option value="${k}" ${o?.kind === k ? 'selected' : ''} title="${esc(ORDERS[k].help)}">${ORDERS[k].label}</option>`).join('')}
+      </select>
+      ${o ? renderTarget(c) : ''}
+      ${o && ORDERS[o.kind].continuous ? `<label class="dim"><input type="checkbox" data-cont="${c.id}" ${o.continuous ? 'checked' : ''}> repeat</label>` : ''}
+    </div>
+    ${o ? `<div class="help" style="margin-top:4px">${esc(ORDERS[o.kind].help)}</div>` : ''}
+  </div>`;
+}
+
+function renderTarget(c) {
+  const o = c.order;
+  const t = ORDERS[o.kind].target;
+  const sel = (items, cur) => `<select data-target="${c.id}"><option value="">— pick —</option>${items.map(([v, label]) => `<option value="${esc(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
+  const pl = game.players[c.owner];
+  switch (t) {
+    case 'venue': return sel(game.districts[c.district].venues.map((v, i) => [i, v]).filter(([, v]) => !v.owned).map(([i, v]) => [i, `${venueDef(v).name} (${v.resist})`]), o.target);
+    case 'gear': {
+      const list = o.kind === 'study' ? studyOptions(game, c) : buyOptions(game, c);
+      return sel(list.map((g) => [g.id, o.kind === 'study'
+        ? `${g.name} · ${pl.study[g.id] ?? studyCost(g)} pts`
+        : `${g.name} · $${gearPrice(game, g.id, c.district, c.owner)} · ${Object.entries(g.mods).map(([k, v]) => `${STAT_LABELS[k].slice(0, 4)}${signed(v)}`).join(' ')}`]), o.target);
+    }
+    case 'crew': return sel(game.crews.filter((e) => e.district === c.district && e.owner !== c.owner && canSee(game, c.owner, e))
+      .map((e) => [e.id, `${CREW_BY_ID[e.type].name} (${game.players[e.owner].name}) F${e.force}`]), o.target);
+    case 'district': return sel(neighbors(c.district).map((n) => [n, `${districtName(n)}${game.districts[n].owner === ui.me ? ' (yours)' : ''}`]), o.target);
+    case 'slot': return sel(Object.entries(c.gear).filter(([, g]) => g).map(([slot, g]) => [slot, `${GEAR_BY_ID[g].name} → $${Math.floor(GEAR_BY_ID[g].price / 2)}`]), o.target);
+    case 'handoff': {
+      const mates = crewsIn(game, c.district, c.owner).filter((x) => x !== c);
+      const cur = o.target?.to ? `${o.target.to}` : '';
+      return sel(mates.map((m) => [m.id, `all gear → ${CREW_BY_ID[m.type].name}`]), cur);
+    }
+    default: return '';
+  }
+}
+
+function renderFoe(c) {
+  const def = CREW_BY_ID[c.type];
+  const p = game.players[c.owner];
+  return h`<div class="crew foe"><div class="crewtop">${crewFace(c.type, 36)}<div class="crewmain">
+    <div class="head"><b>${esc(def.name)}</b><span style="color:${p.color}">${esc(p.name)}</span></div>
+    <div class="force ${c.force < 6 ? 'hurt' : ''}">${Array.from({ length: 10 }, (_, i) => `<i class="${i < c.force ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="gear">${['weapon', 'armor', 'gadget'].map((slot) => `<span class="${c.gear[slot] ? 'has' : ''}">${c.gear[slot] ? esc(GEAR_BY_ID[c.gear[slot]].name) : '—'}</span>`).join('')}</div>
+  </div></div></div>`;
+}
+
+function renderHire() {
+  const me = game.players[ui.me];
+  const canHere = ui.sel !== null && canHireInto(game, ui.me, ui.sel);
+  return h`
+  <div class="panel">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <h3 style="margin:0">For hire</h3>
+      <span class="dim" style="font-size:12px">${canHere ? `Hires report to ${districtName(ui.sel)} next turn` : 'Select a district you hold or have crews in'}</span>
+    </div>
+    <div class="hirecards">${me.hirePool.map((id, slot) => {
+      const def = CREW_BY_ID[id];
+      const b = def.base;
+      const picked = me.hires.find((x) => x.slot === slot);
+      const fired = me.fires.includes(slot);
+      const top = Object.entries(b).filter(([, v]) => v !== 0).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1])).slice(0, 5);
+      return h`<div class="card ${picked ? 'picked' : ''}">
+        <div class="row" style="justify-content:flex-start;flex-wrap:nowrap">${crewFace(id, 40)}<b>${esc(def.name)}</b></div>
+        <div class="blurb">${esc(def.blurb)}</div>
+        <div class="dim">${top.map(([k, v]) => `${STAT_LABELS[k]} ${signed(v)}`).join(' · ')}</div>
+        <div class="row"><span class="good">$${def.cost}</span><span class="${def.upkeep > 0 ? 'bad' : 'good'}">upkeep ${def.upkeep}</span></div>
+        <div class="row">
+          ${picked ? `<button class="small" data-unhire="${slot}">Cancel (${districtName(picked.district)})</button>`
+            : `<button class="small" data-hire="${slot}" ${canHere && !fired && (def.cost === 0 || me.cash >= def.cost) ? '' : 'disabled'}>Hire</button>`}
+          <button class="small" data-fire="${slot}" title="Replace next turn">${fired ? 'undo' : '✕'}</button>
+        </div>
+      </div>`;
+    }).join('')}</div>
+  </div>`;
+}
+
+// ---------------- events ----------------
+function bind() {
+  app.querySelectorAll('[data-d]').forEach((el) => (el.onclick = () => { ui.sel = +el.dataset.d; render(); }));
+  app.querySelectorAll('[data-order]').forEach((el) => (el.onchange = () => {
+    const c = game.crews.find((x) => x.id === +el.dataset.order);
+    const kind = el.value || null;
+    sfx.click();
+    const prev = c.order?.continuous;
+    setOrder(game, c, kind, defaultTarget(c, kind), prev ?? false);
+    render();
+  }));
+  app.querySelectorAll('[data-target]').forEach((el) => (el.onchange = () => {
+    const c = game.crews.find((x) => x.id === +el.dataset.target);
+    const t = ORDERS[c.order.kind].target;
+    let v = el.value;
+    if (t === 'venue' || t === 'crew' || t === 'district') v = v === '' ? null : +v;
+    if (t === 'handoff') v = v === '' ? null : { to: +v, slots: ['weapon', 'armor', 'gadget'] };
+    c.order.target = v;
+    render();
+  }));
+  app.querySelectorAll('[data-cont]').forEach((el) => (el.onchange = () => {
+    const c = game.crews.find((x) => x.id === +el.dataset.cont);
+    c.order.continuous = el.checked;
+  }));
+  app.querySelectorAll('[data-expand]').forEach((el) => (el.onclick = () => { ui.expanded[el.dataset.expand] = !ui.expanded[el.dataset.expand]; render(); }));
+  app.querySelectorAll('[data-group]').forEach((el) => (el.onclick = () => {
+    for (const c of crewsIn(game, ui.sel, ui.me)) setOrder(game, c, el.dataset.group, null, ['hustle', 'claim', 'rest', 'laylow'].includes(el.dataset.group) && el.dataset.group !== 'hustle');
+    render();
+  }));
+  app.querySelectorAll('[data-hire]').forEach((el) => (el.onclick = () => { hire(game, ui.me, +el.dataset.hire, ui.sel); render(); }));
+  app.querySelectorAll('[data-unhire]').forEach((el) => (el.onclick = () => { cancelHire(game, ui.me, +el.dataset.unhire); render(); }));
+  app.querySelectorAll('[data-fire]').forEach((el) => (el.onclick = () => {
+    const pl = game.players[ui.me], s = +el.dataset.fire;
+    pl.fires = pl.fires.includes(s) ? pl.fires.filter((x) => x !== s) : [...pl.fires, s];
+    cancelHire(game, ui.me, s);
+    render();
+  }));
+  const end = app.querySelector('#end');
+  if (end) end.onclick = endTurn;
+  const ng = app.querySelector('#newgame');
+  if (ng) ng.onclick = () => { if (net) leaveToLobby(); else { game = null; local = null; screen = 'setup'; renderSetup(); } };
+  const cl = app.querySelector('#comlink');
+  if (cl) cl.onclick = () => { ui.modal = 'comlink'; net.unread = 0; render(); };
+  bindMusic(app);
+  app.querySelector('#sound').onclick = () => { toggleSound(); render(); };
+  app.querySelector('#menu').onclick = () => { ui.modal = 'menu'; renderModal(); };
+}
+
+function defaultTarget(c, kind) {
+  if (!kind) return null;
+  const t = ORDERS[kind].target;
+  if (t === 'venue') { const i = game.districts[c.district].venues.findIndex((v) => !v.owned); return i >= 0 ? i : null; }
+  if (t === 'gear' && kind === 'study') return studyOptions(game, c).sort((a, b) => a.study - b.study)[0]?.id ?? null;
+  if (t === 'slot') return Object.entries(c.gear).find(([, g]) => g)?.[0] ?? null;
+  return null;
+}
+
+function endTurn() {
+  const idle = game.crews.filter((c) => c.owner === ui.me && !c.order).length;
+  const missing = game.crews.filter((c) => c.owner === ui.me && c.order && ORDERS[c.order.kind].target && (c.order.target === null || c.order.target === undefined)).length;
+  const warn = `${idle ? `${idle} crew(s) have no orders. ` : ''}${missing ? `${missing} order(s) have no target and will be skipped.` : ''}`;
+  if (!ui.confirmIdle && (net || warn)) {
+    ui.modal = { confirm: net ? `${warn}Once you lock in, your orders can't be changed this turn.` : warn };
+    return renderModal();
+  }
+  ui.confirmIdle = false;
+  if (net) return lockIn();
+  applyOrders(local, ui.me, collectOrders(game, ui.me));
+  // Hotseat: pass to the next living human, or resolve.
+  const next = local.players.filter((p) => p.human && p.alive).map((p) => p.id).find((id) => id > ui.me);
+  if (next !== undefined) {
+    showLocal(next); ui.sel = local.players[next].home;
+    ui.modal = { pass: local.players[next].name };
+    return render();
+  }
+  for (const p of local.players) if (!p.human) planAI(local, p.id);
+  resolveTurn(local);
+  localStorage.setItem(SAVE_KEY, JSON.stringify(local));
+  showLocal(firstLocalHuman());
+  ui.modal = 'report';
+  playTurnSounds();
+  render();
+}
+
+function playTurnSounds() {
+  const mine = game.events.filter((e) => e.p === ui.me || e.p === null);
+  const hits = game.combats.some((r) => r.hits.some((x) => involves(x) && x.dmg > 0));
+  if (mine.some((e) => e.text.startsWith('Raid') || e.text.includes('lock down'))) sfx.raid();
+  else if (hits) sfx.hit();
+  else if (mine.some((e) => e.kind === 'bad')) sfx.bad();
+  else if (mine.some((e) => e.kind === 'good')) sfx.good();
+  else sfx.turn();
+}
+
+// ---------------- music ----------------
+function musicControls(where) {
+  const on = music.enabled;
+  const vol = Math.round(music.volume * 100);
+  const full = where === 'menu';
+  return h`<div class="music ${full ? 'full' : ''}" title="${esc(trackLabel())}">
+    <button class="small" data-music-toggle title="${on ? 'Turn music off' : 'Turn music on'}">${on ? '♫' : '<s>♫</s>'}</button>
+    ${full ? '<button class="small" data-music-prev title="Previous track">⏮</button>' : ''}
+    <button class="small" data-music-next title="Skip to next track" ${on ? '' : 'disabled'}>⏭</button>
+    <input type="range" min="0" max="100" value="${vol}" data-music-vol title="Music volume ${vol}%" aria-label="Music volume">
+    ${full ? `<span class="dim music-label">${esc(trackLabel())}</span>` : ''}
+  </div>`;
+}
+
+function bindMusic(root) {
+  root.querySelector('[data-music-toggle]')?.addEventListener('click', () => { setMusic(!music.enabled); refreshMusic(); });
+  root.querySelector('[data-music-next]')?.addEventListener('click', () => { nextTrack(); refreshMusic(); });
+  root.querySelector('[data-music-prev]')?.addEventListener('click', () => { prevTrack(); refreshMusic(); });
+  root.querySelector('[data-music-vol]')?.addEventListener('input', (e) => {
+    setVolume(e.target.value / 100);
+    e.target.title = `Music volume ${e.target.value}%`;
+  });
+}
+
+// Re-draw only the music widgets so an open menu or dragged slider isn't disturbed.
+function refreshMusic() {
+  document.querySelectorAll('.music').forEach((el) => {
+    const t = document.createElement('div');
+    t.innerHTML = musicControls(el.classList.contains('full') ? 'menu' : 'top');
+    const fresh = t.firstElementChild;
+    el.replaceWith(fresh);
+    bindMusic(fresh);
+  });
+}
+music.onchange = () => refreshMusic();
+
+// ---------------- modals ----------------
+function renderModal() {
+  document.querySelector('.modal-bg')?.remove();
+  if (!ui.modal) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'modal-bg';
+  const m = ui.modal;
+  let body = '';
+  if (m === 'report') {
+    const evs = game.events.filter((e) => e.p === null || e.p === ui.me);
+    const fights = game.combats.filter((r) => r.hits.some((x) => involves(x)));
+    body = h`<h2 style="margin-bottom:12px">${game.over ? 'Final report' : `Week ${turnDate(game.turn)}`}</h2>
+      ${game.over ? renderEndgame() : ''}
+      ${evs.map((e) => `<div class="event ${e.kind}">${esc(e.text)}</div>`).join('') || '<div class="dim">A quiet week.</div>'}
+      ${fights.length ? h`<h3 style="margin-top:14px">Street fights</h3>${fights.map(renderFight).join('')}` : ''}
+      <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="primary" data-close>Continue</button></div>`;
+    if (!evs.length && !fights.length && !game.over) { ui.modal = null; return; }
+  } else if (m === 'menu' && net) {
+    body = netMenu();
+  } else if (m === 'comlink') {
+    body = comlinkModal();
+  } else if (m === 'menu') {
+    body = h`<h2 style="margin-bottom:12px">Menu</h2>
+      <h3 style="margin-top:4px">Music</h3>${musicControls('menu')}
+      <h3 style="margin-top:16px">Game</h3>
+      <div class="row"><button data-save>Save</button><button data-quit>Quit to title</button><button data-help>How to play</button><button data-close>Back</button></div>`;
+  } else if (m === 'help') {
+    body = HELP + '<div class="row" style="margin-top:14px;justify-content:flex-end"><button class="primary" data-close>Got it</button></div>';
+  } else if (m.confirm) {
+    body = h`<h2 style="margin-bottom:12px">${net ? 'Lock in your orders?' : 'End the turn?'}</h2><p>${esc(m.confirm)}</p>
+      <div class="row" style="justify-content:flex-end"><button data-close>Keep planning</button><button class="primary" data-force>${net ? 'Lock in' : 'End turn anyway'}</button></div>`;
+  } else if (m.pass) {
+    body = h`<h2>Pass to ${esc(m.pass)}</h2><p class="dim">No peeking.</p><div class="row" style="justify-content:flex-end"><button class="primary" data-close>I'm ${esc(m.pass)}</button></div>`;
+  }
+  wrap.innerHTML = `<div class="modal">${body}</div>`;
+  document.body.appendChild(wrap);
+  wrap.querySelectorAll('[data-close]').forEach((b) => (b.onclick = () => { ui.modal = null; wrap.remove(); }));
+  wrap.querySelector('[data-force]')?.addEventListener('click', () => { ui.modal = null; ui.confirmIdle = true; wrap.remove(); endTurn(); });
+  wrap.querySelector('[data-save]')?.addEventListener('click', () => { localStorage.setItem(SAVE_KEY, JSON.stringify(local)); ui.modal = null; wrap.remove(); toast('Saved.'); });
+  wrap.querySelector('[data-quit]')?.addEventListener('click', () => { ui.modal = null; wrap.remove(); game = null; local = null; screen = 'setup'; renderSetup(); });
+  if (net) bindNetModal(wrap);
+  bindMusic(wrap);
+  wrap.querySelector('[data-help]')?.addEventListener('click', () => { ui.modal = 'help'; renderModal(); });
+}
+
+const involves = (hit) => hit.fromOwner === ui.me || hit.toOwner === ui.me;
+function crewName(type, owner) {
+  return type ? `<span style="color:${game.players[owner].color}">${esc(CREW_BY_ID[type].name)}</span>` : '<span class="dim">(unknown)</span>';
+}
+function renderFight(r) {
+  return h`<div class="dim" style="margin-top:6px">${districtName(r.d)}</div>${r.hits.map((x) => h`
+    <div class="hit"><div>${crewName(x.fromType, x.fromOwner)}</div><div>${x.evaded ? 'missed (hidden)' : `${x.retaliation ? '↩' : '→'} ${x.dmg} dmg`}</div><div>${crewName(x.toType, x.toOwner)}</div></div>`).join('')}`;
+}
+
+function renderEndgame() {
+  const ranked = game.players.slice().sort((a, b) => (b.alive - a.alive) || score(game, b.id) - score(game, a.id));
+  return h`<p><b>${game.winner !== null ? esc(game.players[game.winner].name) + ' wins.' : 'Nobody wins.'}</b></p>
+    <table style="width:100%;font-size:12px;margin-bottom:12px"><tr class="dim"><td>Boss</td><td>Score</td><td>Earned</td><td>Spent</td><td>Damage</td><td>Losses</td><td>Takeovers</td></tr>
+    ${ranked.map((p) => `<tr><td style="color:${p.color}">${esc(p.name)}</td><td>${score(game, p.id)}</td><td>${p.stats.earned}</td><td>${p.stats.spent}</td><td>${p.stats.damage}</td><td>${p.stats.casualties}</td><td>${p.stats.takeovers}</td></tr>`).join('')}
+    </table>`;
+}
+
+const HELP = h`<h2 style="margin-bottom:10px">How to play</h2><div class="help">
+<p>Everyone plans orders at the same time; then the week resolves in phases: <b>instant</b> (rest, lay low, lean on, study, pay/tip off) → <b>strikes</b> → <b>buy / hand off / fence</b> → <b>hustle</b> → <b>movement</b> → <b>claims</b>. Hires arrive at the end.</p>
+<p><b>Hustle</b> is your main income. Every hustler adds heat to the district; if total heat beats the district's <b>tolerance</b> there's a raid and nobody gets paid. Three raids in five weeks and the district falls, and patrol drones sweep it for 3–5 weeks. Richer districts (◆◆◆◆) pay more but tolerate less.</p>
+<p><b>Claim</b> districts to collect $1/week tax and unlock <b>venues</b>. <b>Lean on</b> a venue until its resistance hits zero; then it pays cash, boosts your crews there, and adds support, which makes the district harder to take.</p>
+<p><b>Study</b> unlocks gear. Without a lab venue in the district, crews can only research up to tech 5. A crew can only use gear at or below its own tech level.</p>
+<p><b>Strikes</b>: roll a pool of dice = force + attack − target armor; 5+ hits. The target hits back with half. Disciplined fighters with empty hands take no return fire. Crews <b>laying low</b> may dodge, but they don't defend the district.</p>
+<p>You only see rival crews your crews can spot. More crews and sharp-eyed crews spot better.</p></div>`;
+
+boot();
+
+// =====================================================================
+// Multiplayer
+// =====================================================================
+const TIMER_LABELS = { 0: 'No timer', 30: '30 s', 60: '1 min', 120: '2 min', 180: '3 min', 300: '5 min' };
+const LENGTH_LABELS = { 26: '6 months', 52: '1 year', 104: '2 years', 208: '4 years' };
+const DIFF_LABELS = ['Pushover', 'Hustler', 'Kingpin', 'Psychopath'];
+
+function toast(msg, kind = '') {
+  const t = document.createElement('div');
+  t.className = `toast ${kind}`;
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 4000);
+}
+
+const settingsLine = (st) => `${esc(SCENARIOS[st.scenario]?.name || st.scenario)}${SCENARIOS[st.scenario]?.timed ? ` · ${LENGTH_LABELS[st.timeLimit]}` : ''} · ${DIFF_LABELS[st.difficulty]} rivals · ${TIMER_LABELS[st.turnTimer] || 'No timer'}`;
+const linkTo = (q) => `${location.origin}${location.pathname}?${q}`;
+const copyField = (value, label) => h`<label class="copy"><span class="dim">${label}</span><input readonly value="${esc(value)}" data-copy></label>`;
+
+function bindCopy(root) {
+  root.querySelectorAll('[data-copy]').forEach((el) => {
+    el.onfocus = () => el.select();
+    el.onclick = () => { el.select(); navigator.clipboard?.writeText(el.value).then(() => toast('Copied.')).catch(() => {}); };
+  });
+}
+
+function boot() {
+  const q = new URLSearchParams(location.search);
+  const clean = () => history.replaceState(null, '', location.pathname);
+  if (q.get('game') && q.get('token')) {
+    const id = q.get('game');
+    saveSeat(id, { token: q.get('token'), seat: null });
+    clean();
+    return openNet(id, q.get('token')).catch((e) => openLobby(e.message));
+  }
+  if (q.get('join')) { lobby.code = q.get('join'); lobby.tab = 'open'; clean(); return openLobby(); }
+  renderSetup();
+}
+
+// ---------------- lobby ----------------
+const lobby = {
+  tab: 'open', games: [], mine: [], error: '', code: '', codePw: '', askPw: null, pw: '', confirmDelete: null, importFile: null, importSeat: 0, poll: null,
+  create: { name: '', password: '', scenario: 'wealth', timeLimit: 52, difficulty: 1, humanSeats: 2, turnTimer: 0 },
+};
+
+function openLobby(error = '') {
+  net?.session.close();
+  net = null; game = null; screen = 'lobby'; ui.modal = null;
+  lobby.error = error;
+  render();
+  refreshLobby();
+  clearInterval(lobby.poll);
+  lobby.poll = setInterval(() => { if (screen === 'lobby') refreshLobby(); else clearInterval(lobby.poll); }, 4000);
+}
+
+async function refreshLobby() {
+  try {
+    const [o, m] = await Promise.all([api('GET', 'games'), api('GET', 'my-games')]);
+    lobby.games = o.games; lobby.mine = m.games;
+  } catch (e) { lobby.error = e.message; }
+  // Only redraw the lists so typing in the forms isn't interrupted.
+  const ol = document.getElementById('openlist'), ml = document.getElementById('minelist');
+  if (ol) { ol.innerHTML = listOpen(); bindLobbyLists(); }
+  if (ml) { ml.innerHTML = listMine(); bindLobbyLists(); }
+  const tabMine = document.querySelector('[data-tab="mine"]');
+  if (tabMine) tabMine.innerHTML = myGamesTabLabel();
+}
+
+const myGamesTabLabel = () => { const n = lobby.mine.filter((g) => g.yourMove).length; return `My games${n ? ` <span class="badge idle">${n}</span>` : ''}`; };
+
+function renderLobby() {
+  const c = lobby.create;
+  const tab = lobby.tab;
+  app.innerHTML = h`
+  <div class="setup lobby">
+    <div class="hero short">${skyline()}<div class="logo">MULTIPLAYER</div></div>
+    <div class="row" style="margin-bottom:14px">
+      <label>Your name <input id="pname" maxlength="20" value="${esc(playerName())}" placeholder="Boss name"></label>
+      <span class="spacer"></span>
+      <button id="back">← Title</button>
+    </div>
+    <div class="tabs">
+      <button data-tab="open" class="${tab === 'open' ? 'on' : ''}">Open games</button>
+      <button data-tab="create" class="${tab === 'create' ? 'on' : ''}">Create</button>
+      <button data-tab="mine" class="${tab === 'mine' ? 'on' : ''}">${myGamesTabLabel()}</button>
+    </div>
+    ${lobby.error ? `<div class="event bad" style="margin:10px 0">${esc(lobby.error)}</div>` : ''}
+    ${tab === 'open' ? h`
+      <div class="row" style="margin:12px 0">
+        <input id="code" placeholder="Join code, e.g. TIDE-4KQ2" value="${esc(lobby.code)}" style="width:200px">
+        <input id="codepw" type="password" placeholder="Password (if any)" value="${esc(lobby.codePw)}" style="width:170px">
+        <button id="joincode">Join by code</button>
+      </div>
+      <div id="openlist">${listOpen()}</div>` : ''}
+    ${tab === 'create' ? h`
+      <div class="form">
+        <label>Game name <input data-c="name" maxlength="40" value="${esc(c.name)}" placeholder="${esc((playerName() || 'My') + "'s game")}"></label>
+        <label>Password <input data-c="password" type="password" maxlength="100" value="${esc(c.password)}" placeholder="optional"></label>
+        <label>Scenario <select data-c="scenario">${Object.entries(SCENARIOS).map(([k, sc]) => `<option value="${k}" ${c.scenario === k ? 'selected' : ''}>${esc(sc.name)} — ${esc(sc.blurb)}</option>`).join('')}</select></label>
+        <label>Length <select data-c="timeLimit" ${SCENARIOS[c.scenario].timed ? '' : 'disabled'}>${TIME_LIMITS.map((t) => `<option value="${t}" ${c.timeLimit === t ? 'selected' : ''}>${LENGTH_LABELS[t]}</option>`).join('')}</select></label>
+        <label>AI rivals <select data-c="difficulty">${DIFF_LABELS.map((n, i) => `<option value="${i}" ${c.difficulty === i ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        <label>Human players <select data-c="humanSeats">${[2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${c.humanSeats === n ? 'selected' : ''}>${n} (${6 - n} AI)</option>`).join('')}</select></label>
+        <label>Turn timer <select data-c="turnTimer">${Object.entries(TIMER_LABELS).map(([v, l]) => `<option value="${v}" ${c.turnTimer === +v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      </div>
+      <div class="row" style="margin-top:14px"><button class="primary" id="create">Create game</button></div>
+      <h3 style="margin-top:22px">Import a saved game</h3>
+      <div class="row">
+        <input type="file" id="importfile" accept=".json,application/json">
+        ${lobby.importFile ? h`<select id="importseat">${(lobby.importFile.seats || []).filter((st) => st.type === 'human').map((st) => `<option value="${st.seat}" ${lobby.importSeat === st.seat ? 'selected' : ''}>Play as ${esc(st.name || `seat ${st.seat + 1}`)}</option>`).join('')}</select>
+          <button id="doimport">Import</button>` : ''}
+      </div>` : ''}
+    ${tab === 'mine' ? h`<div id="minelist">${listMine()}</div>` : ''}
+  </div>`;
+
+  app.querySelector('#back').onclick = () => { clearInterval(lobby.poll); screen = 'setup'; renderSetup(); };
+  app.querySelector('#pname').oninput = (e) => setPlayerName(e.target.value);
+  app.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { lobby.tab = b.dataset.tab; lobby.error = ''; render(); }));
+  app.querySelectorAll('[data-c]').forEach((el) => (el.oninput = el.onchange = () => {
+    const k = el.dataset.c;
+    c[k] = ['timeLimit', 'difficulty', 'humanSeats', 'turnTimer'].includes(k) ? +el.value : el.value;
+    if (k === 'scenario') render();
+  }));
+  const code = app.querySelector('#code');
+  if (code) {
+    code.oninput = () => { lobby.code = code.value; };
+    app.querySelector('#codepw').oninput = (e) => { lobby.codePw = e.target.value; };
+    app.querySelector('#joincode').onclick = async () => {
+      try {
+        const r = await api('GET', `code/${encodeURIComponent(lobby.code.trim())}`);
+        await joinGame(r.gameId, lobby.codePw);
+      } catch (e) { lobby.error = e.message; render(); }
+    };
+  }
+  app.querySelector('#create')?.addEventListener('click', createGame);
+  app.querySelector('#importfile')?.addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    try {
+      lobby.importFile = JSON.parse(await f.text());
+      if (lobby.importFile.format !== 'blacktide-save') throw new Error('Not a Blacktide save file');
+      lobby.importSeat = (lobby.importFile.seats || []).find((st) => st.type === 'human')?.seat ?? 0;
+    } catch (err) { lobby.importFile = null; lobby.error = err.message; }
+    render();
+  });
+  app.querySelector('#importseat')?.addEventListener('change', (e) => { lobby.importSeat = +e.target.value; });
+  app.querySelector('#doimport')?.addEventListener('click', async () => {
+    try {
+      const r = await api('POST', 'import', { file: lobby.importFile, seat: lobby.importSeat });
+      lobby.importFile = null;
+      saveSeat(r.gameId, { token: r.token, seat: r.seat });
+      await openNet(r.gameId, r.token);
+    } catch (e) { lobby.error = e.message; render(); }
+  });
+  bindLobbyLists();
+}
+
+function listOpen() {
+  if (!lobby.games.length) return '<div class="dim" style="padding:12px 0">No open games right now. Create one!</div>';
+  return h`<table class="list"><tr class="dim"><td>Game</td><td>Host</td><td>Settings</td><td>Players</td><td></td></tr>
+    ${lobby.games.map((g) => {
+      const full = g.seatsTaken >= g.seatsTotal;
+      const asking = lobby.askPw === g.id;
+      return h`<tr>
+        <td>${g.locked ? '🔒 ' : ''}<b>${esc(g.name)}</b></td><td>${esc(g.host)}</td>
+        <td class="dim">${settingsLine(g.settings)}</td><td>${g.seatsTaken}/${g.seatsTotal}</td>
+        <td style="text-align:right;white-space:nowrap">${asking
+          ? `<input type="password" data-pw placeholder="Password" style="width:110px"> <button class="small primary" data-join="${g.id}">Join</button>`
+          : `<button class="small" data-join="${g.id}" data-locked="${g.locked ? 1 : 0}" ${full ? 'disabled' : ''}>${full ? 'Full' : 'Join'}</button>`}</td>
+      </tr>`;
+    }).join('')}</table>`;
+}
+
+function listMine() {
+  if (!lobby.mine.length) return '<div class="dim" style="padding:12px 0">You have no multiplayer games yet.</div>';
+  const label = { lobby: 'Waiting for players', playing: 'In progress', paused: 'Paused (saved)', over: 'Finished' };
+  return h`<table class="list"><tr class="dim"><td>Game</td><td>Status</td><td>Settings</td><td></td></tr>
+    ${lobby.mine.map((g) => h`<tr>
+      <td><b>${esc(g.name)}</b>${g.isHost ? ' <span class="dim">(host)</span>' : ''}<div class="dim">${esc(g.code || '')}</div></td>
+      <td>${label[g.status]}${g.turn ? ` · ${turnDate(g.turn)}` : ''}${g.yourMove ? ' <span class="badge idle">your move</span>' : ''}</td>
+      <td class="dim">${settingsLine(g.settings)}</td>
+      <td style="text-align:right;white-space:nowrap">
+        <button class="small primary" data-open="${g.id}">${g.status === 'paused' && g.isHost ? 'Open to resume' : 'Open'}</button>
+        ${g.isHost && g.status !== 'playing' ? `<button class="small" data-del="${g.id}">${lobby.confirmDelete === g.id ? 'Really delete?' : 'Delete'}</button>` : ''}
+      </td></tr>`).join('')}</table>`;
+}
+
+function bindLobbyLists() {
+  app.querySelectorAll('[data-join]').forEach((b) => (b.onclick = () => {
+    const id = b.dataset.join;
+    if (b.dataset.locked === '1') { lobby.askPw = id; refreshLobby(); setTimeout(() => app.querySelector('[data-pw]')?.focus(), 50); return; }
+    const pw = app.querySelector('[data-pw]')?.value || '';
+    joinGame(id, pw).catch((e) => { lobby.error = e.message; render(); });
+  }));
+  app.querySelectorAll('[data-open]').forEach((b) => (b.onclick = () => openMine(b.dataset.open).catch((e) => { lobby.error = e.message; render(); })));
+  app.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => {
+    const id = b.dataset.del;
+    if (lobby.confirmDelete !== id) { lobby.confirmDelete = id; refreshLobby(); return; }
+    try {
+      const st = await seatOrRejoin(id);
+      await api('POST', `games/${id}/delete`, {}, st.token);
+      forgetSeat(id); lobby.confirmDelete = null; refreshLobby();
+    } catch (e) { lobby.error = e.message; render(); }
+  }));
+}
+
+function needName() {
+  const n = playerName().trim();
+  if (!n) { lobby.error = 'Enter your name first.'; render(); app.querySelector('#pname')?.focus(); }
+  return n;
+}
+
+async function createGame() {
+  const name = needName();
+  if (!name) return;
+  try {
+    const r = await api('POST', 'games', { ...lobby.create, playerName: name });
+    saveSeat(r.gameId, { token: r.token, seat: r.seat });
+    lobby.create.password = '';
+    await openNet(r.gameId, r.token);
+  } catch (e) { lobby.error = e.message; render(); }
+}
+
+async function joinGame(id, password) {
+  const name = needName();
+  if (!name) return;
+  const r = await api('POST', `games/${id}/join`, { playerName: name, password });
+  lobby.askPw = null;
+  saveSeat(id, { token: r.token, seat: r.seat });
+  await openNet(id, r.token);
+}
+
+// Use the stored seat token, or get a fresh one for this browser identity.
+async function seatOrRejoin(id) {
+  const st = seatFor(id);
+  if (st?.token) {
+    try { await api('GET', `games/${id}/state`, undefined, st.token); return st; } catch (e) { if (e.status !== 401) throw e; }
+  }
+  const r = await api('POST', `games/${id}/join`, {});
+  const fresh = { token: r.token, seat: r.seat };
+  saveSeat(id, fresh);
+  return fresh;
+}
+
+async function openMine(id) {
+  const st = await seatOrRejoin(id);
+  await openNet(id, st.token);
+}
+
+// ---------------- session ----------------
+async function openNet(gameId, token) {
+  clearInterval(lobby.poll);
+  net?.session.close();
+  const session = new Session(gameId, token, null, {
+    onMeta: (m) => {
+      const prev = net?.meta;
+      if (!net) return;
+      net.meta = m;
+      if (!prev || m.turn !== prev.turn || m.status !== prev.status) return refreshNet();
+      if (screen === 'game') updateTopbar(); else render();
+    },
+    onTurn: () => refreshNet(),
+    onChat: (c) => {
+      net.chat.push(c);
+      if (c.from !== ui.me && screen === 'game' && ui.modal !== 'comlink') { net.unread++; sfx.click(); }
+      const log = document.querySelector('.modal .chatlog') || (screen === 'waiting' && document.querySelector('.chatlog'));
+      if (log) { // append in place so a half-typed message survives
+        log.querySelector(':scope > .dim')?.remove();
+        log.insertAdjacentHTML('beforeend', chatLine(c));
+        log.scrollTop = log.scrollHeight;
+      } else if (screen === 'game') updateTopbar();
+    },
+    onClosed: (reason) => {
+      if (reason === 'paused') return refreshNet();
+      if (reason === 'kicked') { forgetSeat(gameId); return openLobby('The host removed you from that game.'); }
+      if (reason === 'deleted') { forgetSeat(gameId); return openLobby('That game was deleted by its host.'); }
+      if (reason === 'disconnected') return openLobby('Lost connection to the game.');
+    },
+    onReconnect: () => refreshNet(),
+  });
+  net = { session, meta: null, chat: [], unread: 0, sentDraft: null, draftTimer: null };
+  await refreshNet();
+}
+
+// Serialized: overlapping refreshes (turn + meta events arrive together) would double-report.
+function refreshNet() {
+  if (!net) return Promise.resolve();
+  if (net.refreshing) { net.again = true; return net.refreshing; }
+  net.refreshing = (async () => {
+    try { do { net.again = false; await doRefreshNet(); } while (net?.again); }
+    finally { if (net) net.refreshing = null; }
+  })();
+  return net.refreshing;
+}
+
+async function doRefreshNet() {
+  if (!net) return;
+  const st = await net.session.state();
+  const prevTurn = game?.turn;
+  const prevStatus = net.meta?.status;
+  net.meta = st.meta;
+  net.chat = st.chat;
+  ui.me = st.meta.me;
+  const status = st.meta.status;
+  if (status === 'lobby') { screen = 'waiting'; game = null; }
+  else if (status === 'paused') { screen = 'paused'; game = null; }
+  else {
+    screen = 'game';
+    game = st.view;
+    if (st.draft) {
+      const d = st.draft.orders || {};
+      for (const c of game.crews) if (c.owner === ui.me) c.order = d.crews?.[c.id] ?? null;
+      const me = game.players[ui.me];
+      me.hires = Array.isArray(d.hires) ? d.hires : [];
+      me.fires = Array.isArray(d.fires) ? d.fires : [];
+    }
+    if (ui.sel === null || ui.sel === undefined || prevStatus !== status) ui.sel = game.players[ui.me].home;
+    net.sentDraft = JSON.stringify(collectOrders(game, ui.me));
+    if (prevTurn && game.turn !== prevTurn) {
+      if (game.turn > prevTurn) { ui.modal = 'report'; playTurnSounds(); }
+      else toast(`The host rolled the game back to ${turnDate(game.turn)}.`);
+    } else if (game.over && prevStatus && prevStatus !== 'over') ui.modal = 'report';
+  }
+  // Paused games close the stream; reconnect once the game is live again.
+  if (status !== 'paused' && !net.session.es) net.session.connect();
+  clearInterval(net.pausePoll);
+  if (status === 'paused') net.pausePoll = setInterval(() => { if (screen === 'paused' && net) refreshNet().catch(() => {}); }, 5000);
+  render();
+}
+
+function leaveToLobby() {
+  clearTimeout(net?.draftTimer);
+  openLobby();
+}
+
+async function lockIn() {
+  try {
+    clearTimeout(net.draftTimer);
+    await net.session.done(collectOrders(game, ui.me));
+    net.meta.seats[ui.me].done = true;
+    sfx.click();
+    render();
+  } catch (e) { toast(e.message, 'bad'); }
+}
+
+// Drafts are saved quietly so a refresh, crash or turn timer never loses your plans.
+function scheduleDraft() {
+  if (!net || !game || locked()) return;
+  const j = JSON.stringify(collectOrders(game, ui.me));
+  if (j === net.sentDraft) return;
+  clearTimeout(net.draftTimer);
+  net.draftTimer = setTimeout(() => {
+    if (!net || locked()) return;
+    net.session.draft(JSON.parse(j)).then(() => { if (net) net.sentDraft = j; }).catch(() => {});
+  }, 1200);
+}
+
+function tickTimer() {
+  const el = document.getElementById('timer');
+  if (!el || !net?.meta) return;
+  const dl = net.meta.deadline;
+  if (!dl || net.meta.status !== 'playing') { el.textContent = ''; return; }
+  const left = Math.max(0, Math.round((dl - Date.now()) / 1000));
+  el.textContent = `⏱ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  el.classList.toggle('bad', left <= 15);
+}
+setInterval(tickTimer, 1000);
+// The checkbox for repeat orders doesn't re-render, so sweep for unsaved drafts periodically.
+setInterval(() => { if (screen === 'game') scheduleDraft(); }, 3000);
+
+function seatLight(id) {
+  const st = net.meta?.seats[id];
+  if (!st || st.type === 'ai') return '<span class="light ai" title="AI">AI</span>';
+  if (st.caretaker) return '<span class="light ai" title="AI caretaker">🤖</span>';
+  if (!st.alive) return '';
+  return `<span class="light ${st.done ? 'done' : 'wait'} ${st.online ? '' : 'off'}">${st.done ? '✓' : 'Wait'}</span>`;
+}
+function seatTitle(id) {
+  const st = net.meta?.seats[id];
+  if (!st || st.type === 'ai') return ' · AI';
+  return ` · ${st.online ? 'online' : 'offline'} · ${st.done ? 'done' : 'planning'}${st.caretaker ? ' · AI caretaker' : ''}`;
+}
+
+function updateTopbar() {
+  const bar = app.querySelector('.bosses');
+  if (bar) bar.innerHTML = bossBar();
+  const ew = document.getElementById('endwrap');
+  if (ew) { ew.innerHTML = endButton(game.players[ui.me]); ew.querySelector('#end')?.addEventListener('click', endTurn); }
+  const cl = document.getElementById('comlink');
+  if (cl) { cl.innerHTML = `✉${net.unread ? ` ${net.unread}` : ''}`; cl.classList.toggle('blink', !!net.unread); }
+  if (locked()) app.querySelectorAll('.side select, .side input, .side button:not([data-expand])').forEach((el) => { el.disabled = true; });
+}
+
+// ---------------- waiting room ----------------
+function renderWaiting() {
+  const m = net.meta;
+  const host = m.hostSeat === ui.me;
+  app.innerHTML = h`
+  <div class="setup lobby">
+    <div class="row" style="justify-content:space-between;margin-bottom:6px">
+      <h2>${m.locked ? '🔒 ' : ''}${esc(m.name)}</h2>
+      <button id="tolobby">← Lobby</button>
+    </div>
+    <div class="dim" style="margin-bottom:14px">${settingsLine(m.settings)}</div>
+    <div class="row" style="margin-bottom:16px">
+      ${copyField(m.code, 'Join code')}
+      ${copyField(linkTo(`join=${encodeURIComponent(m.code)}`), 'Invite link')}
+    </div>
+    <h3>Seats</h3>
+    <div class="seats">${m.seats.map((st) => h`
+      <div class="seat ${st.seat === ui.me ? 'me' : ''}">
+        <span class="dot" style="background:${BOSS_COLORS[st.seat]}"></span>
+        <b>${st.type === 'ai' ? esc(st.name) + ' <span class="dim">(AI)</span>' : st.claimed ? esc(st.name) : '<span class="dim">Open seat</span>'}</b>
+        ${st.seat === m.hostSeat ? '<span class="badge ven">host</span>' : ''}${st.seat === ui.me ? '<span class="badge mine">you</span>' : ''}
+        ${st.type === 'human' && st.claimed ? `<span class="light ${st.online ? 'done' : 'off'}">${st.online ? 'online' : 'away'}</span>` : ''}
+        <span class="spacer"></span>
+        ${host && st.seat !== m.hostSeat ? h`
+          ${st.claimed ? `<button class="small" data-kick="${st.seat}">Kick</button>` : ''}
+          <button class="small" data-seattype="${st.seat}" data-to="${st.type === 'ai' ? 'human' : 'ai'}">${st.type === 'ai' ? 'Make human seat' : 'Make AI'}</button>` : ''}
+      </div>`).join('')}
+    </div>
+    <h3 style="margin-top:16px">Chat</h3>
+    <div class="chatlog">${net.chat.map(chatLine).join('') || '<div class="dim">No messages yet.</div>'}</div>
+    <div class="row" style="margin-top:6px"><input id="chatin" maxlength="500" placeholder="Say something…" style="flex:1"><button id="chatsend">Send</button></div>
+    <div class="row" style="margin-top:18px">
+      ${host ? '<button class="primary" id="startgame">Start game</button><span class="dim">Open seats will be filled by AI.</span>' : '<span class="dim">Waiting for the host to start…</span>'}
+      <span class="spacer"></span>
+      <button id="leave">${host ? 'Cancel game' : 'Leave game'}</button>
+    </div>
+  </div>`;
+  bindCopy(app);
+  const log = app.querySelector('.chatlog'); log.scrollTop = log.scrollHeight;
+  app.querySelector('#tolobby').onclick = () => openLobby();
+  const sendChat = () => {
+    const el = app.querySelector('#chatin');
+    if (!el.value.trim()) return;
+    net.session.chat([], el.value).catch((e) => toast(e.message, 'bad'));
+    el.value = '';
+  };
+  app.querySelector('#chatsend').onclick = sendChat;
+  app.querySelector('#chatin').onkeydown = (e) => { if (e.key === 'Enter') sendChat(); };
+  app.querySelector('#startgame')?.addEventListener('click', () => net.session.host('start').catch((e) => toast(e.message, 'bad')));
+  app.querySelectorAll('[data-kick]').forEach((b) => (b.onclick = () => net.session.host('kick', { seat: +b.dataset.kick }).catch((e) => toast(e.message, 'bad'))));
+  app.querySelectorAll('[data-seattype]').forEach((b) => (b.onclick = () => net.session.host('seat', { seat: +b.dataset.seattype, type: b.dataset.to }).catch((e) => toast(e.message, 'bad'))));
+  app.querySelector('#leave').onclick = async () => {
+    try { await net.session.call('POST', '/leave', {}); forgetSeat(net.session.gameId); openLobby(); } catch (e) { toast(e.message, 'bad'); }
+  };
+}
+
+function chatLine(msg) {
+  const who = (i) => net.meta.seats[i]?.name || `Seat ${i + 1}`;
+  const to = msg.to.length ? ` → ${msg.to.map((i) => esc(who(i))).join(', ')}` : '';
+  return h`<div class="chatline"><b style="color:${BOSS_COLORS[msg.from]}">${esc(who(msg.from))}</b><span class="dim">${to}${msg.turn ? ` · ${turnDate(msg.turn)}` : ''}</span><div>${esc(msg.text)}</div></div>`;
+}
+
+// ---------------- paused ----------------
+function renderPaused() {
+  const m = net.meta;
+  const host = m.hostSeat === ui.me;
+  app.innerHTML = h`
+  <div class="setup lobby">
+    <h2 style="margin-bottom:8px">${esc(m.name)}</h2>
+    <div class="dim" style="margin-bottom:16px">${settingsLine(m.settings)} · ${turnDate(m.turn)}</div>
+    <p>This game is saved and paused. ${host ? 'Resume it when everyone is ready; absent players can be handed to the AI from the in-game menu.' : 'It will continue as soon as the host resumes it. This page checks automatically.'}</p>
+    <div class="seats">${m.seats.filter((st) => st.type === 'human').map((st) => h`
+      <div class="seat"><span class="dot" style="background:${BOSS_COLORS[st.seat]}"></span><b>${esc(st.name || 'Open seat')}</b>
+      ${st.caretaker ? '<span class="light ai">AI caretaker</span>' : ''}${st.seat === ui.me ? '<span class="badge mine">you</span>' : ''}</div>`).join('')}</div>
+    <div class="row" style="margin-top:18px">
+      ${host ? '<button class="primary" id="resume">Resume game</button>' : ''}
+      ${host ? `<a class="button" href="${net.session.exportUrl()}" download>Export save</a>` : ''}
+      <span class="spacer"></span><button id="tolobby">← Lobby</button>
+    </div>
+  </div>`;
+  app.querySelector('#tolobby').onclick = () => openLobby();
+  app.querySelector('#resume')?.addEventListener('click', async () => {
+    try { await net.session.host('resume'); await refreshNet(); } catch (e) { toast(e.message, 'bad'); }
+  });
+}
+
+// ---------------- in-game menu & comlink ----------------
+function netMenu() {
+  const m = net.meta;
+  const host = m.hostSeat === ui.me;
+  const mine = m.seats[ui.me];
+  return h`<h2 style="margin-bottom:12px">Menu</h2>
+    <h3 style="margin-top:4px">Music</h3>${musicControls('menu')}
+    <h3 style="margin-top:16px">Game · ${esc(m.name)} <span class="dim">(${esc(m.code)})</span></h3>
+    <div class="row">
+      <button data-tolobby>Back to lobby</button><button data-help>How to play</button><button data-close>Back</button>
+      ${mine?.caretaker ? '<button class="primary" data-reclaim>Take my seat back from the AI</button>' : ''}
+    </div>
+    <div style="margin-top:12px">${copyField(linkTo(`game=${encodeURIComponent(net.session.gameId)}&token=${encodeURIComponent(net.session.token)}`), 'Rejoin link for another device (keep it private)')}</div>
+    ${host ? h`
+      <h3 style="margin-top:16px">Host</h3>
+      <div class="row">
+        ${m.status === 'playing' ? '<button data-pause>Save &amp; close</button>' : ''}
+        <a class="button" href="${net.session.exportUrl()}" download>Export save</a>
+        ${m.history?.length > 1 ? h`<select data-rbturn>${m.history.filter((t) => t < m.turn).map((t) => `<option value="${t}">${turnDate(t)}</option>`).join('')}</select><button data-rollback>Roll back</button>` : ''}
+      </div>
+      <h3 style="margin-top:12px">Seats</h3>
+      ${m.seats.filter((st) => st.type === 'human' && st.seat !== ui.me && st.alive).map((st) => h`
+        <div class="seat"><span class="dot" style="background:${BOSS_COLORS[st.seat]}"></span><b>${esc(st.name || 'Open seat')}</b>
+          <span class="light ${st.online ? 'done' : 'off'}">${st.online ? 'online' : 'away'}</span><span class="spacer"></span>
+          <button class="small" data-care="${st.seat}" data-on="${st.caretaker ? 0 : 1}">${st.caretaker ? 'Give back to player' : 'Hand to AI'}</button>
+          ${st.claimed ? `<button class="small" data-kick="${st.seat}">Kick</button>` : ''}
+        </div>`).join('') || '<div class="dim">No other human seats.</div>'}` : ''}`;
+}
+
+function comlinkModal() {
+  const others = net.meta.seats.filter((st) => st.seat !== ui.me && st.type === 'human' && st.claimed);
+  return h`<h2 style="margin-bottom:12px">Comlink</h2>
+    <div class="chatlog">${net.chat.map(chatLine).join('') || '<div class="dim">No messages yet.</div>'}</div>
+    <div class="row" style="margin:8px 0">${others.length ? `<span class="dim">To:</span>${others.map((st) => `<label><input type="checkbox" data-to="${st.seat}"> ${esc(st.name)}</label>`).join('')}<span class="dim">(none checked = everyone)</span>` : '<span class="dim">No other human players.</span>'}</div>
+    <div class="row"><input id="chatin" maxlength="500" placeholder="Message…" style="flex:1"><button class="primary" id="chatsend">Send</button><button data-close>Close</button></div>`;
+}
+
+function bindNetModal(wrap) {
+  bindCopy(wrap);
+  const log = wrap.querySelector('.chatlog'); if (log) log.scrollTop = log.scrollHeight;
+  const err = (e) => toast(e.message, 'bad');
+  wrap.querySelector('[data-tolobby]')?.addEventListener('click', () => leaveToLobby());
+  wrap.querySelector('[data-reclaim]')?.addEventListener('click', () => net.session.call('POST', '/caretaker', { seat: ui.me, on: false }).then(() => { ui.modal = null; refreshNet(); }).catch(err));
+  wrap.querySelector('[data-pause]')?.addEventListener('click', () => net.session.host('pause').then(() => { ui.modal = null; }).catch(err));
+  wrap.querySelector('[data-rollback]')?.addEventListener('click', () => {
+    const t = +wrap.querySelector('[data-rbturn]').value;
+    net.session.host('rollback', { turn: t }).then(() => { ui.modal = null; }).catch(err);
+  });
+  wrap.querySelectorAll('[data-care]').forEach((b) => b.addEventListener('click', () => net.session.call('POST', '/caretaker', { seat: +b.dataset.care, on: b.dataset.on === '1' }).then(() => renderModal()).catch(err)));
+  wrap.querySelectorAll('[data-kick]').forEach((b) => b.addEventListener('click', () => net.session.host('kick', { seat: +b.dataset.kick }).then(() => renderModal()).catch(err)));
+  const send = wrap.querySelector('#chatsend');
+  if (send) {
+    const input = wrap.querySelector('#chatin');
+    const go = () => {
+      if (!input.value.trim()) return;
+      const to = [...wrap.querySelectorAll('[data-to]:checked')].map((x) => +x.dataset.to);
+      net.session.chat(to, input.value).catch(err);
+      input.value = '';
+    };
+    send.onclick = go;
+    input.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+    setTimeout(() => input.focus(), 30);
+  }
+}

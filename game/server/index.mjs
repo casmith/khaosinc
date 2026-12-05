@@ -1,0 +1,245 @@
+// Blacktide server: static files + multiplayer API. No dependencies.
+//   node server/index.mjs
+// Env: PORT (8731), HOST (0.0.0.0), DATA_DIR (./data), MUSIC_DIR (./music), BASE_PATH (''), TRUST_PROXY (0)
+import { createServer } from 'node:http';
+import { createReadStream, statSync, existsSync, realpathSync } from 'node:fs';
+import { join, resolve, extname, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { openStore } from './store.mjs';
+import { Rooms, HttpError, sha256, send } from './rooms.mjs';
+
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const PORT = +(process.env.PORT || 8731);
+const HOST = process.env.HOST || '0.0.0.0';
+const DATA_DIR = resolve(process.env.DATA_DIR || join(ROOT, 'data'));
+const MUSIC_DIR = resolve(process.env.MUSIC_DIR || join(ROOT, 'music'));
+const BASE_PATH = (process.env.BASE_PATH || '').replace(/\/+$/, '');
+const TRUST_PROXY = /^(1|true|yes)$/i.test(process.env.TRUST_PROXY || '');
+const MAX_BODY = 512 * 1024;
+
+const log = (...a) => console.log(new Date().toISOString(), ...a);
+const store = openStore(DATA_DIR);
+const rooms = new Rooms(store, log);
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml',
+  '.png': 'image/png', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4',
+  '.wav': 'audio/wav', '.flac': 'audio/flac', '.md': 'text/plain; charset=utf-8',
+};
+
+// ---------- rate limiting (token buckets, in memory) ----------
+const buckets = new Map();
+function allow(key, perMinute, burst = perMinute) {
+  const now = Date.now();
+  let b = buckets.get(key);
+  if (!b) { b = { tokens: burst, at: now }; buckets.set(key, b); }
+  b.tokens = Math.min(burst, b.tokens + ((now - b.at) / 60000) * perMinute);
+  b.at = now;
+  if (b.tokens < 1) return false;
+  b.tokens -= 1;
+  return true;
+}
+setInterval(() => { const cut = Date.now() - 10 * 60000; for (const [k, b] of buckets) if (b.at < cut) buckets.delete(k); }, 60000).unref();
+
+const clientIp = (req) => (TRUST_PROXY && (req.headers['cf-connecting-ip'] || String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()))
+  || req.socket.remoteAddress;
+
+// ---------- helpers ----------
+function json(res, status, data) {
+  const body = JSON.stringify(data);
+  res.writeHead(status, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(body) });
+  res.end(body);
+}
+
+function readBody(req) {
+  return new Promise((ok, fail) => {
+    let size = 0; const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > MAX_BODY) { fail(new HttpError(413, 'Request too large')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      if (!chunks.length) return ok({});
+      try { ok(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch { fail(new HttpError(400, 'Invalid JSON')); }
+    });
+    req.on('error', fail);
+  });
+}
+
+function playerKeyHash(req) {
+  const k = String(req.headers['x-player-key'] || '');
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(k)) throw new HttpError(400, 'Missing player key');
+  return sha256(k);
+}
+const seatToken = (req, url) => String(req.headers['x-seat-token'] || url.searchParams.get('token') || '');
+
+// ---------- static files (with Range support for audio seeking) ----------
+function serveFile(req, res, file) {
+  let st;
+  try { st = statSync(file); } catch { return json(res, 404, { error: 'Not found' }); }
+  if (st.isDirectory()) return json(res, 404, { error: 'Not found' });
+  const type = MIME[extname(file).toLowerCase()] || 'application/octet-stream';
+  const headers = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Last-Modified': st.mtime.toUTCString(), 'Cache-Control': 'no-cache' };
+  const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  if (range && (range[1] || range[2])) {
+    let start = range[1] ? +range[1] : st.size - +range[2];
+    let end = range[1] && range[2] ? +range[2] : st.size - 1;
+    if (start < 0) start = 0;
+    if (start >= st.size || end < start) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }); return res.end(); }
+    end = Math.min(end, st.size - 1);
+    res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Content-Length': end - start + 1 });
+    if (req.method === 'HEAD') return res.end();
+    return createReadStream(file, { start, end }).pipe(res);
+  }
+  res.writeHead(200, { ...headers, 'Content-Length': st.size });
+  if (req.method === 'HEAD') return res.end();
+  createReadStream(file).pipe(res);
+}
+
+// Only these trees are public; server code, data and tests are not.
+function staticPath(pathname) {
+  let rel;
+  try { rel = decodeURIComponent(pathname); } catch { return null; }
+  if (rel === '/' || rel === '') return join(ROOT, 'index.html');
+  if (rel === '/music/playlist.json' || rel.startsWith('/music/')) {
+    const f = resolve(MUSIC_DIR, '.' + rel.slice('/music'.length));
+    return f.startsWith(MUSIC_DIR + sep) ? f : null;
+  }
+  if (rel === '/index.html' || rel.startsWith('/src/')) {
+    const f = resolve(ROOT, '.' + rel);
+    let real;
+    try { real = realpathSync(f); } catch { return f; }
+    return real.startsWith(join(ROOT, 'src') + sep) || real === join(ROOT, 'index.html') ? real : null;
+  }
+  return null;
+}
+
+// ---------- API ----------
+async function api(req, res, url) {
+  const ip = clientIp(req);
+  const path = url.pathname.slice('/api'.length);
+  const method = req.method;
+  // Generous per-IP cap (several players may share one home IP); finer limits per action below.
+  if (method !== 'GET' && !allow(`post:${ip}`, 1200, 300)) throw new HttpError(429, 'Slow down');
+  const body = method === 'POST' ? await readBody(req) : {};
+
+  // Lobby
+  if (method === 'GET' && path === '/games') return json(res, 200, { games: rooms.openGames() });
+  if (method === 'GET' && path === '/my-games') return json(res, 200, { games: rooms.myGames(playerKeyHash(req)) });
+  if (method === 'POST' && path === '/games') {
+    if (!allow(`create:${ip}`, 10, 5)) throw new HttpError(429, 'Too many new games');
+    const { room, seat, token } = rooms.create(body, playerKeyHash(req));
+    return json(res, 200, { gameId: room.id, code: room.row.code, seat, token });
+  }
+  if (method === 'POST' && path === '/import') {
+    if (!allow(`create:${ip}`, 10, 5)) throw new HttpError(429, 'Too many new games');
+    const { room, seat, token } = rooms.import(body.file, body, playerKeyHash(req));
+    return json(res, 200, { gameId: room.id, code: room.row.code, seat, token });
+  }
+  let m;
+  if (method === 'GET' && (m = /^\/code\/([A-Za-z0-9-]{4,16})$/.exec(path))) {
+    const room = rooms.byCode(m[1]);
+    return json(res, 200, { gameId: room.id, summary: room.summary() });
+  }
+
+  m = /^\/games\/([A-Za-z0-9_-]{6,20})(\/[a-z-]+)?$/.exec(path);
+  if (!m) throw new HttpError(404, 'Unknown endpoint');
+  const room = rooms.get(m[1]);
+  const action = m[2] || '';
+  const tok = seatToken(req, url);
+
+  if (method === 'GET' && action === '') return json(res, 200, { summary: room.summary() });
+  if (method === 'POST' && action === '/join') {
+    if (!allow(`join:${ip}:${room.id}`, 6, 6)) throw new HttpError(429, 'Too many attempts; wait a minute');
+    return json(res, 200, room.join(body, playerKeyHash(req)));
+  }
+  if (method === 'GET' && action === '/state') return json(res, 200, room.stateFor(room.requireSeat(tok)));
+  if (method === 'GET' && action === '/events') {
+    const seat = room.requireSeat(tok);
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive', 'X-Accel-Buffering': 'no',
+    });
+    res.write('retry: 3000\n\n');
+    room.addListener(seat, res);
+    send(res, 'meta', room.meta(seat));
+    return;
+  }
+  if (method === 'GET' && action === '/export') {
+    room.requireHost(tok);
+    const body = JSON.stringify(room.exportGame());
+    res.writeHead(200, { 'Content-Type': MIME['.json'], 'Content-Disposition': `attachment; filename="blacktide-${room.row.code}-t${room.game?.turn ?? 0}.json"` });
+    return res.end(body);
+  }
+
+  const seat = room.requireSeat(tok);
+  const ok = (extra = {}) => json(res, 200, { ok: true, ...extra });
+  switch (`${method} ${action}`) {
+    case 'POST /draft':
+      if (!allow(`draft:${room.id}:${seat}`, 120, 30)) throw new HttpError(429, 'Slow down');
+      room.draft(seat, body.orders, false); return ok();
+    case 'POST /done': room.draft(seat, body.orders, true); return ok();
+    case 'POST /chat':
+      if (!allow(`chat:${ip}`, 30, 10)) throw new HttpError(429, 'Slow down');
+      room.chat(seat, body.to, body.text); return ok();
+    case 'POST /leave': room.leave(seat); return ok();
+    case 'POST /caretaker':
+      // Players may take their own seat back; the host may hand any seat to the AI.
+      if (body.seat !== seat && seat !== room.hostSeat) throw new HttpError(403, 'Only the host can do that');
+      room.setCaretaker(+body.seat, !!body.on); return ok();
+  }
+  room.requireHost(tok);
+  switch (`${method} ${action}`) {
+    case 'POST /start': room.start(); return ok();
+    case 'POST /seat': room.setSeatType(+body.seat, body.type); return ok();
+    case 'POST /kick': room.kick(+body.seat); return ok();
+    case 'POST /pause': room.pause(); return ok();
+    case 'POST /resume': room.resume(); return ok();
+    case 'POST /rollback': room.rollback(+body.turn); return ok();
+    case 'POST /delete':
+      if (room.status === 'playing') throw new HttpError(403, 'Pause the game first');
+      rooms.remove(room.id); return ok();
+  }
+  throw new HttpError(404, 'Unknown endpoint');
+}
+
+// ---------- server ----------
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  if (BASE_PATH) {
+    if (url.pathname === BASE_PATH) { res.writeHead(301, { Location: BASE_PATH + '/' }); return res.end(); }
+    if (!url.pathname.startsWith(BASE_PATH + '/')) return json(res, 404, { error: 'Not found' });
+    url.pathname = url.pathname.slice(BASE_PATH.length);
+  }
+  try {
+    if (url.pathname === '/healthz') return json(res, 200, { ok: true });
+    if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+    if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'Method not allowed' });
+    const file = staticPath(url.pathname);
+    if (!file) return json(res, 404, { error: 'Not found' });
+    return serveFile(req, res, file);
+  } catch (e) {
+    if (e instanceof HttpError) return json(res, e.status, { error: e.message });
+    log('error', req.method, url.pathname, e);
+    if (!res.headersSent) json(res, 500, { error: 'Server error' });
+    else res.end();
+  }
+});
+
+// SSE heartbeat: keeps proxies (Cloudflare drops idle streams at ~100s) from closing connections.
+setInterval(() => {
+  for (const room of rooms.rooms.values()) for (const l of room.listeners) l.res.write(': ping\n\n');
+}, 20000).unref();
+
+server.listen(PORT, HOST, () => log(`Blacktide listening on http://${HOST}:${PORT}${BASE_PATH}/  data=${DATA_DIR}  music=${existsSync(MUSIC_DIR) ? MUSIC_DIR : '(none)'}`));
+
+function shutdown(sig) {
+  log(`${sig}: shutting down`);
+  rooms.shutdown();
+  server.close(() => { store.close(); process.exit(0); });
+  setTimeout(() => process.exit(0), 5000).unref();
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

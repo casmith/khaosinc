@@ -1,0 +1,113 @@
+# Blacktide
+
+An original turn-based turf-war strategy game for the browser: six bosses, an 8×8 flooded city,
+simultaneous orders. Mechanically it belongs to the same genre as 1996's *Chaos Overlords*
+(analysis of that game's data and rules lives in `../research/`), but the setting, crews, gear,
+venues and text are all new.
+
+## Run
+
+No build step, no dependencies. Needs Node 22.13 or newer (for the built-in `node:sqlite`).
+
+```sh
+cd game
+node server/index.mjs        # http://<this machine>:8731
+```
+
+Single-player and hotseat games run entirely in the browser (saved in localStorage). The server
+adds multiplayer and stores those games in `data/blacktide.db`. Back that file up to keep your saves.
+
+Settings come from environment variables: `PORT` (8731), `HOST` (0.0.0.0), `DATA_DIR` (./data),
+`MUSIC_DIR` (./music), `BASE_PATH` (serve under a sub-path, e.g. `/blacktide`), `TRUST_PROXY`
+(set to 1 behind a reverse proxy or Cloudflare Tunnel so rate limits see real client IPs).
+
+## Multiplayer
+
+Click **Multiplayer** on the title screen and enter a name. Your browser gets a private identity
+key (stored in localStorage), so you can come back to your games later without a password.
+
+- **Open games**: games waiting for players. 🔒 means a password is required. Or type a join
+  code (`TIDE-XXXX`), or open an invite link (`?join=CODE`).
+- **Create**: pick scenario, length, AI difficulty, number of human seats (the rest are AI) and an
+  optional turn timer. In the waiting room the host can flip seats between human and AI, kick
+  people, and start. Open seats become AI.
+- **My games**: everything you're in. "your move" means the game is waiting on you.
+
+Everyone plans at once. **Done** locks your orders for the turn, and the week resolves once every
+human is done (or the turn timer runs out). Your plans are saved as you go, so a refresh or a dropped
+connection loses nothing. Rival bosses show only their rank order. The comlink (✉) sends messages
+to everyone or to the players you tick.
+
+Host tools (Menu): **Save & close** pauses the game; it then sits in everyone's My games until the
+host resumes it. **Hand to AI** lets the AI play an absent player's seat until they take it back.
+**Roll back** returns to any of the last 30 turns. **Export save** downloads the game as JSON, and
+Create → Import starts a new game from that file.
+
+For another device, use the rejoin link in the in-game menu. It works like a password, so keep it private.
+
+### Deploying
+
+`Dockerfile` builds a dependency-free image; mount a volume at `/data` and, optionally, your
+music at `/music`. `deploy/k8s/blacktide.yaml` has a namespace, PVC, Deployment and Service. Keep it
+at **one replica** with the `Recreate` strategy, because state lives in SQLite and the live
+connections are in memory. For a Cloudflare Tunnel, route a hostname to the Service; the 20 s
+heartbeat keeps live updates open through Cloudflare.
+
+```sh
+docker build -t blacktide . && docker run -p 8731:8731 -v blacktide-data:/data -v "$PWD/music:/music:ro" blacktide
+```
+
+Tests: `node --test tests/` (engine rules, hidden-information checks, and an end-to-end
+multiplayer run against a real server).
+
+## Music
+
+Background music plays from `game/music/` (a symlink to `../music`). Tracks play in natural order
+(2, 3, … 10), advance automatically and loop. Controls live in the top bar (on/off, skip, volume)
+and in Menu (adds previous track and the current track name). Settings persist between sessions.
+After adding or removing tracks, regenerate the playlist:
+
+```sh
+node tools/make-playlist.mjs
+```
+
+Headless balance check (all-AI games):
+
+```sh
+node tests/sim.mjs [games] [turns]
+```
+
+## Layout
+
+```
+src/engine/data.js   crews, gear, venues, scenarios (pure content)
+src/engine/rules.js  game state, turn resolution, TUNING knobs
+src/engine/rng.js    seeded RNG stored in the save, so saves replay deterministically
+src/engine/ai.js     rival bosses
+src/engine/view.js   per-player redacted views, orders as data (shared by client and server)
+src/ui/              DOM UI (main.js, net.js multiplayer client, art.js, music.js, style.css)
+server/              Node server: static files, REST + SSE API (index.mjs), rooms.mjs, store.mjs
+tests/               engine.test.mjs, net.test.mjs, sim.mjs (AI-vs-AI simulation)
+deploy/k8s/          Kubernetes manifest
+```
+
+The engine has no DOM dependencies; the multiplayer server runs the same code authoritatively.
+
+## Turn structure
+
+1. Everyone plans orders (hotseat humans in sequence, or all at once online; AI plans on resolve).
+2. Phases resolve for all players at once: instant (rest, lay low, lean on, study, pay off, tip off),
+   strikes, transactions (buy, hand off, fence), hustle, movement, claims.
+3. Hires arrive, eliminations happen, the clock advances, then tax, venue income and upkeep settle.
+
+## Mechanics
+
+The rules below follow the reference game wherever its code was decoded:
+- **Combat**: roll a d6 pool of attacker force + combat rating − target armor; count 5+ (the AI's
+  threshold depends on difficulty). Damage is at least pool/4. Targets hit back with half the hits.
+  Disciplined unarmed fighters take no return fire. Crews laying low can dodge. All damage applies at once.
+- **Detection**: pooled per player per district, using the best perception, +1 per extra crew, plus
+  a bonus for sharp-eyed extras. Rival crews with stealth at or below that score are visible.
+- **Patrols**: on the 3rd raid in 5 weeks the district goes neutral and drones sweep it for 3–5 weeks.
+  Each crew there is hit with chance 115 − 5×stealth (−20 if laying low).
+- **Rest**: force regained = successes on (recover + 4) d6.

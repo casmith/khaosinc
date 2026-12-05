@@ -1,0 +1,6 @@
+# Server data (multiplayer saves)
+game/data/
+# Music is copied in locally but kept out of git; playlist.json is tracked.
+music/*.mp3
+node_modules/
+.DS_Store

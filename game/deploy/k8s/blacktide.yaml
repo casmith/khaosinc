@@ -1,0 +1,76 @@
+# Single replica by design: game state lives in SQLite and live updates in memory.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: blacktide
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: blacktide-data
+  namespace: blacktide
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: blacktide
+  namespace: blacktide
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate          # never two pods on one SQLite file
+  selector:
+    matchLabels: { app: blacktide }
+  template:
+    metadata:
+      labels: { app: blacktide }
+    spec:
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      terminationGracePeriodSeconds: 15
+      containers:
+        - name: blacktide
+          image: blacktide:latest       # push to your registry and change this
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8731
+          env:
+            - { name: TRUST_PROXY, value: "true" }   # behind cloudflared / ingress
+            # - { name: BASE_PATH, value: "/blacktide" }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8731 }
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8731 }
+            periodSeconds: 30
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: music, mountPath: /music, readOnly: true }
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: blacktide-data
+        - name: music                    # swap for an NFS share or PVC holding your MP3s + playlist.json
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: blacktide
+  namespace: blacktide
+spec:
+  selector: { app: blacktide }
+  ports:
+    - port: 80
+      targetPort: 8731
+# Cloudflare Tunnel: point an ingress rule at http://blacktide.blacktide.svc.cluster.local:80.
+# The server sends an SSE heartbeat every 20 s, well inside Cloudflare's 100 s idle limit.
