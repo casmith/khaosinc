@@ -97,10 +97,10 @@ export function newGame({ seed = Date.now() | 0, scenario = 'wealth', timeLimit 
       study: {}, hirePool: [], hires: [], fires: [], points: 0, home: spots[p],
       stats: { earned: 0, spent: 0, damage: 0, casualties: 0, takeovers: 0, hides: 0 },
     });
-    spawnCrew(game, p, 'lieutenants', spots[p], 10);
+    spawnCrew(game, p, 'prime-runners', spots[p], 10);
     refillHirePool(game, game.players[p]);
   }
-  if (scenario === 'decapitate') {/* lieutenants flagged at spawn */}
+  if (scenario === 'decapitate') {/* prime runners flagged at spawn */}
   updateVisibility(game);
   return game;
 }
@@ -315,7 +315,7 @@ export function resolveTurn(game) {
     if (!pl.alive) continue;
     const hasCrew = game.crews.some((c) => c.owner === pl.id);
     const hasLand = game.districts.some((d) => d.owner === pl.id);
-    const lostLt = game.scenario === 'decapitate' && !game.crews.some((c) => c.owner === pl.id && c.type === 'lieutenants');
+    const lostLt = game.scenario === 'decapitate' && !game.crews.some((c) => c.owner === pl.id && c.type === 'prime-runners');
     if ((!hasCrew && !hasLand) || lostLt) eliminate(game, pl);
   }
 

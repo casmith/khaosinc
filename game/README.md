@@ -2,8 +2,9 @@
 
 An original turn-based turf-war strategy game for the browser: six bosses, an 8×8 flooded city,
 simultaneous orders. Mechanically it belongs to the same genre as 1996's *Chaos Overlords*
-(analysis of that game's data and rules lives in `../research/`), but the setting, crews, gear,
-venues and text are all new.
+(analysis of that game's data and rules lives in `../research/`). The 90 hireable crews come from
+the Shadowrun-themed roster in `../extracted/text/roster_shadowrun.md`; gear, venues and other text
+are original.
 
 ## Run
 

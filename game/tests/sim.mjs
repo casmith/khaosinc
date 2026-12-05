@@ -4,7 +4,7 @@ import { planAI } from '../src/engine/ai.js';
 const N = +process.argv[2] || 5, T = +process.argv[3] || 104;
 const wins = {};
 for (let g = 0; g < N; g++) {
-  const game = newGame({ seed: 1000 + g, scenario: 'territory', timeLimit: T, humans: 0, difficulty: 2 });
+  const game = newGame({ seed: (process.env.SEED0 ? +process.env.SEED0 : 1000) + g, scenario: 'territory', timeLimit: T, humans: 0, difficulty: 2 });
   let raids = 0, fights = 0;
   while (!game.over) {
     for (const p of game.players) planAI(game, p.id);
