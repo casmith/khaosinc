@@ -152,7 +152,7 @@ export class Canvas {
   // Dystopian grade, applied before emissives and glows so neon stays hot against a grim, smoggy world:
   // desaturate, crush shadows toward a cold teal, sicken the mids, darken the backdrop harder than the figure,
   // add acid-rain streaks and grime to the backdrop, a heavy vignette and faint scanlines.
-  grade(out, isFig) {
+  grade(out, isFig, scan = true) {
     const shadow = [6, 14, 18], smog = [92, 104, 84];
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = y * W + x, fig = isFig(i);
@@ -174,12 +174,103 @@ export class Canvas {
       r += (shadow[0] - r) * t; g += (shadow[1] - g) * t; b += (shadow[2] - b) * t;
       const d = Math.hypot((x + 0.5 - W / 2) / (W / 2), (y + 0.5 - H * 0.45) / (H / 2));
       const vig = 1 - Math.min(0.5, Math.max(0, d - 0.6) * 0.8);
-      const scan = y % 2 ? 0.93 : 1;
-      out[i] = [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v * vig * scan))));
+      const sl = scan && y % 2 ? 0.93 : 1;
+      out[i] = [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v * vig * sl))));
     }
   }
 
-  render({ rim = null, ghost = 0, grade = true } = {}) {
+  // 1996 PC high-color look: continuous shading across the ramp, soft dark edges instead of hard outlines,
+  // surface texture, anti-aliased silhouettes, smooth glows, film grain, and RGB565 with a fine ordered dither.
+  renderPC({ rim, ghost, grade }) {
+    const N = W * H, isFig = (i) => this.mat[i] >= 0;
+    const lerpRamp = (r, l) => {
+      const v = clamp(l) * 3, b = Math.min(2, Math.floor(v));
+      return mix(r[1 + b], r[2 + b], v - b).map((c) => c);
+    };
+    const edge = new Float32Array(N);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x, mi = this.mat[i], m = this.mats[mi];
+      if (!m || m.emit) continue;
+      let e = 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const X = x + dx, Y = y + dy;
+        if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
+        const j = Y * W + X, mj = this.mat[j];
+        if (mj < 0) e = Math.max(e, m.line ? 0.55 : 0.25);
+        else if (mj !== mi && this.layer[j] < this.layer[i] && !this.mats[mj].emit && m.line) e = Math.max(e, 0.28);
+      }
+      edge[i] = e;
+    }
+    // distance (in px, capped) to the background, for soft form shadow toward silhouettes
+    const dist = new Float32Array(N).fill(9);
+    for (let i = 0; i < N; i++) if (!isFig(i)) dist[i] = 0;
+    for (let pass = 0; pass < 2; pass++) for (let k = 0; k < N; k++) {
+      const i = pass ? N - 1 - k : k, x = i % W, y = (i / W) | 0, s = pass ? 1 : -1;
+      if (x + s >= 0 && x + s < W) dist[i] = Math.min(dist[i], dist[i + s] + 1);
+      if (y + s >= 0 && y + s < H) dist[i] = Math.min(dist[i], dist[i + s * W] + 1);
+    }
+    const out = this.bg.map((c) => c.slice());
+    const rimC = rim && hex(rim);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      if (!isFig(i)) continue;
+      const m = this.mats[this.mat[i]];
+      let c;
+      if (m.emit) c = m.emit;
+      else {
+        const l0 = this.lum[i];
+        if (l0 < 0) c = mix(m.ramp[0], m.ramp[1], 0.35);
+        else {
+          // contact shadow from a layer above-left, plus fine surface texture
+          const tex = (noise(x, y, this.mat[i] * 7 + 3) - 0.5) * 0.07 + (noise(x >> 1, y >> 1, this.mat[i]) - 0.5) * 0.05;
+          const ao = Math.max(0, 1 - dist[i] / 5) * 0.22;
+          const lc = 0.5 + (l0 - 0.5) * 1.35;   // punchier key light
+          c = lerpRamp(m.ramp, lc + tex - ao);
+          if (l0 > 0.86) c = mix(c, [255, 244, 230], (l0 - 0.86) * 1.6);   // soft specular
+        }
+        if (edge[i]) c = mix(c, m.ramp[0], edge[i]);
+        if (rimC && x + 1 < W && !isFig(i + 1)) c = mix(c, rimC, 0.45);
+        else if (rimC && x + 2 < W && !isFig(i + 2) && l0 > 0.4) c = mix(c, rimC, 0.18);
+      }
+      out[i] = ghost && !m.emit ? mix(out[i], c, 1 - ghost) : c;
+    }
+    // anti-alias silhouettes: blend boundary pixels with their neighbours
+    const aa = out.map((c) => c.slice());
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+      const i = y * W + x; let diff = false; const acc = [0, 0, 0];
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const j = i + dx + dy * W; if (isFig(j) !== isFig(i)) diff = true;
+        for (let k = 0; k < 3; k++) acc[k] += out[j][k];
+      }
+      if (diff) aa[i] = mix(out[i], acc.map((v) => v / 4), 0.4);
+    }
+    if (grade) this.grade(aa, isFig, false);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const m = this.mats[this.mat[y * W + x]];
+      if (!m?.emit) continue;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
+        const j = Y * W + X; if (this.mats[this.mat[j]]?.emit) continue;
+        aa[j] = mix(aa[j], m.emit, 0.1 / (dx * dx + dy * dy));
+      }
+    }
+    for (const g of this.glows) {
+      for (let y = Math.max(0, Math.floor(g.y - g.r)); y < Math.min(H, g.y + g.r); y++) for (let x = Math.max(0, Math.floor(g.x - g.r)); x < Math.min(W, g.x + g.r); x++) {
+        const d = Math.hypot(x + 0.5 - g.x, y + 0.5 - g.y) / g.r; if (d >= 1) continue;
+        const i = y * W + x, a = Math.min(0.8, g.k * (1 - d) ** 2);
+        aa[i] = aa[i].map((v, k) => v + (255 - v) * (g.c[k] / 255) * a * 0.9);   // screen blend
+      }
+    }
+    // film grain, then RGB565 high color with a fine ordered dither
+    return aa.map((c, i) => {
+      const x = i % W, y = (i / W) | 0, gr = (noise(x, y, this.seed + 91) - 0.5) * 10, d = bayer(x, y) - 0.5;
+      const q = (v, bits) => { const n = (1 << bits) - 1; return Math.round(clamp(Math.round((v + gr) / 255 * n + d) / n) * 255); };
+      return [q(c[0], 5), q(c[1], 6), q(c[2], 5)];
+    });
+  }
+
+  render({ rim = null, ghost = 0, grade = true, style = 'pc' } = {}) {
+    if (style === 'pc') return this.renderPC({ rim, ghost, grade });
     const N = W * H, isFig = (i) => this.mat[i] >= 0;
     const idx = new Int8Array(N).fill(-1);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
