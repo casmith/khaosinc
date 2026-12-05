@@ -149,7 +149,37 @@ export class Canvas {
   glow(x, y, r, color, k = 0.5) { this.glows.push({ x, y, r, c: hex(color), k }); }
   bgFill(fn) { for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) this.bg[y * W + x] = fn(x, y, this.bg[y * W + x]); }
 
-  render({ rim = null, ghost = 0 } = {}) {
+  // Dystopian grade, applied before emissives and glows so neon stays hot against a grim, smoggy world:
+  // desaturate, crush shadows toward a cold teal, sicken the mids, darken the backdrop harder than the figure,
+  // add acid-rain streaks and grime to the backdrop, a heavy vignette and faint scanlines.
+  grade(out, isFig) {
+    const shadow = [6, 14, 18], smog = [92, 104, 84];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x, fig = isFig(i);
+      let [r, g, b] = out[i];
+      const l = (0.3 * r + 0.59 * g + 0.11 * b) / 255;
+      const desat = fig ? 0.28 : 0.4;
+      r += (l * 255 - r) * desat; g += (l * 255 - g) * desat; b += (l * 255 - b) * desat;
+      if (!fig) {
+        // grime + rain + low smog haze
+        const n = noise(x >> 1, y >> 1, 77) - 0.5;
+        r += n * 14; g += n * 14; b += n * 12;
+        if ((x * 2 + y * 5) % 23 === 0 && noise(x >> 2, y >> 3, 13) > 0.55) { r += 16; g += 20; b += 24; }
+        const haze = Math.max(0, (y - H * 0.55) / (H * 0.45)) * 0.22;
+        r += (smog[0] - r) * haze; g += (smog[1] - g) * haze; b += (smog[2] - b) * haze;
+      }
+      const curve = (v) => 255 * Math.pow(Math.max(0, v) / 255, fig ? 1.15 : 1.25) * (fig ? 0.9 : 0.8);
+      r = curve(r); g = curve(g); b = curve(b);
+      const t = Math.pow(1 - Math.min(1, l * 1.8), 2) * 0.45;
+      r += (shadow[0] - r) * t; g += (shadow[1] - g) * t; b += (shadow[2] - b) * t;
+      const d = Math.hypot((x + 0.5 - W / 2) / (W / 2), (y + 0.5 - H * 0.45) / (H / 2));
+      const vig = 1 - Math.min(0.5, Math.max(0, d - 0.6) * 0.8);
+      const scan = y % 2 ? 0.93 : 1;
+      out[i] = [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v * vig * scan))));
+    }
+  }
+
+  render({ rim = null, ghost = 0, grade = true } = {}) {
     const N = W * H, isFig = (i) => this.mat[i] >= 0;
     const idx = new Int8Array(N).fill(-1);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -184,6 +214,7 @@ export class Canvas {
       if (rimC && !m.emit && !outline[i] && y > 1 && x + 1 < W && outline[i - W + 1] && !isFig(i - 2 * W + 2) && idx[i] >= 3) c = mix(c, rimC, 0.35);
       out[i] = ghost && !m.emit ? mix(out[i], c, 1 - ghost) : c;
     }
+    if (grade) this.grade(out, isFig);
     // emissive bleed
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const m = this.mats[this.mat[y * W + x]];
