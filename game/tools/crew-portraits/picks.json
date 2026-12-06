@@ -1,0 +1,277 @@
+{
+  "ancients": {
+    "seed": 175226736
+  },
+  "ares-firewatch": {
+    "seed": 132378880
+  },
+  "ascetic-adepts": {
+    "seed": 636760411
+  },
+  "astral-oracles": {
+    "seed": 393677172
+  },
+  "barrens-jackals": {
+    "seed": 255825006
+  },
+  "bioware-meatheads": {
+    "seed": 115138895
+  },
+  "blade-brotherhood": {
+    "seed": 341485844
+  },
+  "blood-magic-adepts": {
+    "seed": 571979505
+  },
+  "blueprint-brokers": {
+    "seed": 191654695
+  },
+  "chip-couriers": {
+    "seed": 963900510
+  },
+  "chipheads": {
+    "seed": 473318998,
+    "idSeed": 575449770
+  },
+  "chromed-psychos": {
+    "seed": 572140881
+  },
+  "cyberzombie-cadre": {
+    "seed": 338536184
+  },
+  "deathrock-moshers": {
+    "seed": 203933268
+  },
+  "desert-wars-veterans": {
+    "seed": 66110071
+  },
+  "dog-totem-adepts": {
+    "seed": 180048481
+  },
+  "drake-hybrids": {
+    "seed": 674003232
+  },
+  "drek-artists": {
+    "seed": 757380406
+  },
+  "drone-riggers": {
+    "seed": 749351049
+  },
+  "dwarf-tunnel-crew": {
+    "seed": 753722310
+  },
+  "evo-war-chimeras": {
+    "seed": 37691929
+  },
+  "ex-lone-star-cops": {
+    "seed": 323995774
+  },
+  "extracted-eggheads": {
+    "seed": 338418094
+  },
+  "fixer-network": {
+    "seed": 467799096
+  },
+  "free-spirit-fanclub": {
+    "seed": 907346031
+  },
+  "ghoul-sideshow": {
+    "seed": 10039427
+  },
+  "goblinized-thugs": {
+    "seed": 360474148
+  },
+  "halloweeners": {
+    "seed": 650163912
+  },
+  "humanis-cleaners": {
+    "seed": 157536974
+  },
+  "junkyard-cyborgs": {
+    "seed": 860911695
+  },
+  "kamikaze-burnouts": {
+    "seed": 168491693
+  },
+  "killing-hands-sect": {
+    "seed": 502452336
+  },
+  "laid-off-wageslaves": {
+    "seed": 136445906
+  },
+  "mafia-leg-breakers": {
+    "seed": 171514718
+  },
+  "monowhip-mistresses": {
+    "seed": 145841089
+  },
+  "mundane-purists": {
+    "seed": 541292322
+  },
+  "ork-hammerfist-clan": {
+    "seed": 476019191
+  },
+  "otaku": {
+    "seed": 876088385
+  },
+  "pain-aaa": {
+    "seed": 271532681
+  },
+  "pain-editor-freaks": {
+    "seed": 159261480
+  },
+  "prime-runners": {
+    "seed": 673321878,
+    "idSeed": 87184306
+  },
+  "puyallup-punks": {
+    "seed": 342298441
+  },
+  "rat-shaman-leeches": {
+    "seed": 874207789
+  },
+  "razorboys": {
+    "seed": 256772980
+  },
+  "razorgirl-sisterhood": {
+    "seed": 394751878
+  },
+  "red-dragon-triad": {
+    "seed": 318090621
+  },
+  "red-hot-nukes": {
+    "seed": 835158309
+  },
+  "road-trolls": {
+    "seed": 28696422,
+    "idSeed": 303,
+    "idPick": 0
+  },
+  "rusted-stilettos": {
+    "seed": 446061328
+  },
+  "saeder-krupp-raiders": {
+    "seed": 282746315
+  },
+  "salamander-burn-team": {
+    "seed": 93057185
+  },
+  "salish-poachers": {
+    "seed": 699155269
+  },
+  "seoulpa-ring": {
+    "seed": 651538345
+  },
+  "shadow-deckers": {
+    "seed": 977497131
+  },
+  "shinobi-adepts": {
+    "seed": 336647767
+  },
+  "sin-counterfeiters": {
+    "seed": 168239516
+  },
+  "sinless-squatters": {
+    "seed": 495516867
+  },
+  "skiptracers": {
+    "seed": 556664560
+  },
+  "skull-smashers": {
+    "seed": 836556665
+  },
+  "smartlink-snipers": {
+    "seed": 911447995
+  },
+  "sons-of-sauron": {
+    "seed": 936418327
+  },
+  "star-snitches": {
+    "seed": 54763787
+  },
+  "street-fences": {
+    "seed": 476706031
+  },
+  "surge-changelings": {
+    "seed": 81997797
+  },
+  "synth-disco-elves": {
+    "seed": 29621994
+  },
+  "t-bird-gunrunners": {
+    "seed": 74135833
+  },
+  "technomancers": {
+    "seed": 292276877
+  },
+  "the-faces": {
+    "seed": 712469815
+  },
+  "the-spikes": {
+    "seed": 532329744
+  },
+  "thermal-ghosts": {
+    "seed": 26470543
+  },
+  "theurgist-nuns": {
+    "seed": 62463513
+  },
+  "tiger-shapeshifters": {
+    "seed": 109082940
+  },
+  "tir-ghosts": {
+    "seed": 119394547
+  },
+  "toxic-adepts": {
+    "seed": 648591206
+  },
+  "toxic-shamans": {
+    "seed": 850349006
+  },
+  "trid-hero-vigilantes": {
+    "seed": 76480992
+  },
+  "trid-news-jackals": {
+    "seed": 420429128
+  },
+  "trid-ninja-extras": {
+    "seed": 426063465
+  },
+  "underground-orks": {
+    "seed": 427828322
+  },
+  "universal-brotherhood": {
+    "seed": 132251527
+  },
+  "urban-brawl-stars": {
+    "seed": 90365430
+  },
+  "vampire-elders": {
+    "seed": 903666281
+  },
+  "way-of-the-artist": {
+    "seed": 829903228
+  },
+  "way-of-the-invisible": {
+    "seed": 294421346
+  },
+  "way-of-the-warrior": {
+    "seed": 498907879
+  },
+  "wiccan-coven": {
+    "seed": 778698390,
+    "idSeed": 923089850
+  },
+  "winternight-zealots": {
+    "seed": 308250659
+  },
+  "wolf-totem-pack": {
+    "seed": 3495581
+  },
+  "yakuza-bakuto": {
+    "seed": 274362057
+  },
+  "zurich-orbital-bank": {
+    "seed": 837622263
+  }
+}
