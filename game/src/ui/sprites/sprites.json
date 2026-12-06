@@ -1,0 +1,42 @@
+{
+ "prime-runners": {
+  "attack": "gun",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "gun-1",
+   "gun-2",
+   "hit-2"
+  ]
+ },
+ "razorgirl-sisterhood": {
+  "attack": "fist",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "fist-1",
+   "fist-2",
+   "hit-2"
+  ]
+ },
+ "road-trolls": {
+  "attack": "melee",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "melee-1",
+   "melee-2",
+   "hit-2"
+  ]
+ },
+ "wiccan-coven": {
+  "attack": "magic",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "magic-1",
+   "magic-2",
+   "hit-2"
+  ]
+ }
+}

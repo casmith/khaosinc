@@ -4,3 +4,4 @@ game/data/
 music/*.mp3
 node_modules/
 .DS_Store
+game/tools/sprites/raw/
