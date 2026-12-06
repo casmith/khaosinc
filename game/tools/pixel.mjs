@@ -114,7 +114,25 @@ export class Canvas {
     this.glows = [];
     this.r = rng(seed);
     this.seed = seed;
+    this.xf = [];          // stack of forward affine transforms [a, b, c, d, e, f]: x' = a x + c y + e, y' = b x + d y + f
+    this.fwd = null; this.inv = null;
   }
+  // Rotate (radians) and scale about (ox, oy), then translate by (dx, dy). Nested pushes compose.
+  pushXf({ ox = 40, oy = 40, rot = 0, scale = 1, dx = 0, dy = 0 } = {}) {
+    const cs = Math.cos(rot) * scale, sn = Math.sin(rot) * scale;
+    let m = [cs, sn, -sn, cs, ox - cs * ox + sn * oy + dx, oy - sn * ox - cs * oy + dy];
+    if (this.fwd) { const [a, b, c, d, e, f] = this.fwd; m = [a * m[0] + c * m[1], b * m[0] + d * m[1], a * m[2] + c * m[3], b * m[2] + d * m[3], a * m[4] + c * m[5] + e, b * m[4] + d * m[5] + f]; }
+    this.xf.push(this.fwd); this.setXf(m);
+  }
+  popXf() { this.setXf(this.xf.pop() || null); }
+  setXf(m) {
+    this.fwd = m;
+    if (!m) { this.inv = null; return; }
+    const [a, b, c, d, e, f] = m, det = a * d - b * c;
+    this.inv = [d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det];
+  }
+  src(x, y) { if (!this.inv) return [x, y]; const [a, b, c, d, e, f] = this.inv; return [a * x + c * y + e, b * x + d * y + f]; }
+  dst(x, y) { if (!this.fwd) return [x, y]; const [a, b, c, d, e, f] = this.fwd; return [a * x + c * y + e, b * x + d * y + f]; }
   m(color, opts = {}) {
     const key = `${color}|${opts.line !== false}`;
     if (!this.cache.has(key)) { this.cache.set(key, this.mats.length); this.mats.push({ ramp: ramp(color), line: opts.line !== false }); }
@@ -128,14 +146,15 @@ export class Canvas {
   fill(test, m, sh = flat(0.6), opt = {}) {
     this.layerN++;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      if (!test(x + 0.5, y + 0.5)) continue;
+      const [sx, sy] = this.src(x + 0.5, y + 0.5);
+      if (!test(sx, sy)) continue;
       const i = y * W + x;
       if (opt.only && !opt.only(i)) continue;
-      this.mat[i] = m; this.lum[i] = typeof sh === 'function' ? sh(x + 0.5, y + 0.5) : sh; this.layer[i] = this.layerN;
+      this.mat[i] = m; this.lum[i] = typeof sh === 'function' ? sh(sx, sy) : sh; this.layer[i] = this.layerN;
     }
   }
   px(x, y, m, l = 0.6) {
-    x = Math.round(x); y = Math.round(y);
+    [x, y] = this.dst(x + 0.5, y + 0.5); x = Math.floor(x); y = Math.floor(y);
     if (x < 0 || y < 0 || x >= W || y >= H) return;
     const i = y * W + x; this.mat[i] = m; this.lum[i] = l; this.layer[i] = ++this.layerN;
   }
@@ -143,10 +162,12 @@ export class Canvas {
   adjust(test, fn) {
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = y * W + x;
-      if (this.mat[i] >= 0 && test(x + 0.5, y + 0.5, i)) this.lum[i] = fn(this.lum[i], x, y, i);
+      if (this.mat[i] < 0) continue;
+      const [sx, sy] = this.src(x + 0.5, y + 0.5);
+      if (test(sx, sy, i)) this.lum[i] = fn(this.lum[i], sx - 0.5, sy - 0.5, i);
     }
   }
-  glow(x, y, r, color, k = 0.5) { this.glows.push({ x, y, r, c: hex(color), k }); }
+  glow(x, y, r, color, k = 0.5) { [x, y] = this.dst(x, y); this.glows.push({ x, y, r, c: hex(color), k }); }
   bgFill(fn) { for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) this.bg[y * W + x] = fn(x, y, this.bg[y * W + x]); }
 
   // Dystopian grade, applied before emissives and glows so neon stays hot against a grim, smoggy world:
@@ -197,7 +218,7 @@ export class Canvas {
         if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
         const j = Y * W + X, mj = this.mat[j];
         if (mj < 0) e = Math.max(e, m.line ? 0.55 : 0.25);
-        else if (mj !== mi && this.layer[j] < this.layer[i] && !this.mats[mj].emit && m.line) e = Math.max(e, 0.28);
+        else if (mj !== mi && this.layer[j] < this.layer[i] && !this.mats[mj].emit && m.line) e = Math.max(e, 0.42);
       }
       edge[i] = e;
     }

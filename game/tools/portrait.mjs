@@ -3,6 +3,7 @@ import {
   W, H, Canvas, hex, mix, shade, bayer, clamp, noise, hashStr,
   ell, rect, poly, and, or, not, stroke, bez, sphere, cyl, flat, K,
 } from './pixel.mjs';
+import { drawPose, drawVehicle, VEHICLE_FIG } from './poses.mjs';
 
 // ---------------------------------------------------------------- backgrounds
 const grad = (c, top, bot, steps = 8) => c.bgFill((x, y) => {
@@ -134,9 +135,15 @@ export function drawPortrait(spec) {
   const has = (k) => s.x.includes(k);
   (BG[s.bg] || BG.street)(c, s);
 
-  const cx = 40 + (s.dx || 0), { rx, ry, jaw } = M, cy = M.cy + (s.dy || 0);
+  let cx = 40 + (s.dx || 0);
+  const cx0 = cx, { rx, ry, jaw } = M, cy = M.cy + (s.dy || 0);
   const b = M.build * (s.build || 1), nw = M.neck * (s.fem ? 0.85 : 1);
-  const ey = Math.round(cy + ry * 0.12), exL = Math.round(cx - rx * 0.42), exR = Math.round(cx + rx * 0.42) - 1;
+  // three-quarter turn: features slide toward the turn, the near shoulder widens
+  const turn = s.turn ?? (((hashStr(s.id) >>> 3) % 7) - 3) * 0.1;
+  const fx = cx0 + turn * rx * 0.42, bl = b * (1 + turn * 0.12), br = b * (1 - turn * 0.12), jt = turn * 2.2;
+  const ey = Math.round(cy + ry * 0.12);
+  let exL = Math.round(cx - rx * 0.42), exR = Math.round(cx + rx * 0.42) - 1;
+  const featuresAt = (x) => { cx = x; exL = Math.round(x - rx * 0.42); exR = Math.round(x + rx * 0.42) - 1; };
   const my = ey + Math.round(ry * 0.6);
   const skinHex = SKINS[s.skin] || s.skin || SKINS.light;
   const skin = c.m(skinHex);
@@ -152,13 +159,19 @@ export function drawPortrait(spec) {
   const white = c.m('#f0f0ea', { line: false });
   const det = (col) => c.m(col, { line: false });
   const headS = sphere(cx, cy + 2, rx + 1, ry + 4);
-  const headT = or(ell(cx, cy, rx, ry), poly([[cx - rx * 0.97, cy + 1], [cx + rx * 0.97, cy + 1], [cx + jaw, cy + ry + M.chin - 1], [cx - jaw, cy + ry + M.chin - 1]]), ell(cx, cy + ry + M.chin - 2.5, jaw + 0.8, 2.6));
+  const headT = or(ell(cx, cy, rx, ry), poly([[cx - rx * 0.97, cy + 1], [cx + rx * 0.97, cy + 1], [cx + jaw + jt, cy + ry + M.chin - 1], [cx - jaw + jt, cy + ry + M.chin - 1]]), ell(cx + jt, cy + ry + M.chin - 2.5, jaw + 0.8, 2.6));
   const torsoTop = 57 - (s.meta === 'troll' ? 2 : 0) + (s.meta === 'dwarf' ? 2 : 0);
-  const torso = poly([[cx - nw - 1, torsoTop - 1], [cx - 15 * b, torsoTop + 1], [cx - 26 * b, torsoTop + 5], [cx - 31 * b, torsoTop + 11], [cx - 34 * b, 80], [cx + 34 * b, 80], [cx + 31 * b, torsoTop + 11], [cx + 26 * b, torsoTop + 5], [cx + 15 * b, torsoTop + 1], [cx + nw + 1, torsoTop - 1]]);
+  const torso = poly([[cx - nw - 1, torsoTop - 1], [cx - 15 * bl, torsoTop + 1], [cx - 26 * bl, torsoTop + 5], [cx - 31 * bl, torsoTop + 11], [cx - 34 * bl, 84], [cx + 34 * br, 84], [cx + 31 * br, torsoTop + 11], [cx + 26 * br, torsoTop + 5], [cx + 15 * br, torsoTop + 1], [cx + nw + 1, torsoTop - 1]]);
   const torsoS = cyl(cx, 36 * b, torsoTop);
   const hairT = (dyTop = 0) => and(ell(cx, cy - 1, rx + 1.2, ry + 1.4 + dyTop), (x, y) => y < cy - ry * 0.5 + ((x - cx) / rx) ** 2 * ry * 0.85 + (dyTop >= 0 ? (noise(Math.floor(x), 0, 31) - 0.35) * 3 : 0));
   const hairS = sphere(cx, cy - 2, rx + 2, ry + 2, 0.22);
   const strands = (l, x, y) => l - (noise(x, y >> 1, 5) < 0.3 ? 0.12 : 0);
+
+  const P = { c, s, cx: cx0, cy, rx, ry, ey, my, tt: torsoTop, b, skin, det, accent, shadeHex, has, fdst: (x, y) => [x, y] };
+  drawVehicle(P, 'bg');
+  const vf = VEHICLE_FIG[s.vehicle] || {}, ff = s.fig || {};
+  c.pushXf({ ox: 40, oy: 80, rot: s.lean || 0, scale: (vf.scale || 1) * (ff.scale || 1), dx: (vf.dx || 0) + (ff.dx || 0), dy: (vf.dy || 0) + (ff.dy || 0) });
+  const tiltOn = () => c.pushXf({ ox: cx0, oy: cy + ry + 3, rot: s.tilt || 0 });
 
   // ---------------- behind the body
   if (has('cape')) c.fill(poly([[cx - 18, torsoTop], [cx - 40, 80], [cx + 40, 80], [cx + 18, torsoTop]]), c.m(s.cape || '#7a1020'), flat(0.35));
@@ -166,9 +179,11 @@ export function drawPortrait(spec) {
   if (has('rifle')) { c.fill(stroke([[cx - 12, 62], [cx - 31, 30]], 1.4), c.m('#3a3f48'), flat(0.5)); c.fill(stroke([[cx - 22, 46], [cx - 27, 37]], 2.2), dark, flat(0.5)); c.px(cx - 31, 29, c.e('#ff4040')); }
   if (has('bat')) c.fill(stroke([[cx - 12, 64], [cx - 26, 36]], 1.4, 2.6), c.m(s.batc || '#8a6438'), sphere(cx - 22, 40, 6, 20));
   if (has('hammer')) { c.fill(stroke([[cx - 12, 64], [cx - 24, 38]], 1.7), c.m('#7a5430'), flat(0.55)); c.fill(poly([[cx - 30, 36], [cx - 20, 31], [cx - 17, 37], [cx - 27, 42]]), metal, sphere(cx - 24, 35, 6, 5)); }
+  if (has('pick')) { c.fill(stroke([[cx - 12, 64], [cx - 25, 36]], 1.6), c.m('#7a5430'), flat(0.55)); c.fill(stroke(bez([cx - 34, 42], [cx - 26, 31], [cx - 15, 33], 8), 1.6, 0.6), metal, sphere(cx - 25, 34, 9, 5)); }
   if (has('camera')) { c.fill(rect(cx + 14, torsoTop - 6, cx + 31, torsoTop + 3), c.m('#2c3038'), sphere(cx + 22, torsoTop - 4, 10, 6)); c.fill(ell(cx + 16, torsoTop - 2, 3, 3), c.e('#7fd0ff')); c.px(cx + 29, torsoTop - 5, c.e('#ff3030')); c.glow(cx + 29, torsoTop - 5, 4, '#ff3030', 0.4); }
 
   // hair & hoods that fall behind the head
+  tiltOn();
   const hood = s.hat === 'hood' || s.hat === 'wolf' || s.hat === 'habit';
   const hoodM = s.hat === 'habit' ? c.m('#16161c') : s.hat === 'wolf' ? c.m(s.hatc || '#8a8a90') : c.m(s.hatc || s.oc || '#3a4050');
   if (hood) {
@@ -181,17 +196,20 @@ export function drawPortrait(spec) {
     if (s.hair === 'ponytail') c.fill(ell(cx + rx - 1, cy + 8, 3, 9), hairM, flat(0.4));
   }
 
+  c.popXf();
   // ---------------- body
   const neckS = (x, y) => sphere(cx, cy + ry + 6, nw * 1.8, 12, 0.12)(x, y) * (y < cy + ry + 4 ? 0.55 : 0.8);
   c.fill(rect(cx - nw, cy + ry - 5, cx + nw, torsoTop + 4), skin, neckS);
   drawOutfit();
   // ears (behind the head edge)
+  tiltOn();
   const ears = s.ears || (s.meta === 'tiger' ? 'cat' : M.ears);
   for (const side of [-1, 1]) {
     if (hood || s.hat === 'helmet' || s.hat === 'ninja' || s.hat === 'lamp' || ['long', 'wild', 'afro', 'bob', 'dreads'].includes(s.hair)) {
       if (ears !== 'elf') continue;
     }
-    const ex = cx + side * (rx - 0.5);
+    if (Math.abs(turn) > 0.18 && side === Math.sign(turn)) continue;
+    const ex = cx + side * (rx - 0.5) - side * Math.abs(turn) * 2;
     if (ears === 'round') c.fill(ell(ex, ey + 1.5, 2.2, 3.2), skin, sphere(ex, ey, 3, 4));
     if (ears === 'elf') c.fill(poly([[cx + side * (rx - 1.5), ey - 2], [cx + side * (rx + 5.5), ey - 9], [cx + side * (rx + 0.5), ey + 3.5]]), skin, sphere(ex, ey - 2, 6, 7));
     if (ears === 'ork') c.fill(poly([[cx + side * (rx - 1), ey - 1.5], [cx + side * (rx + 3.8), ey - 5], [cx + side * (rx + 0.6), ey + 3.5]]), skin, sphere(ex, ey, 4, 5));
@@ -206,6 +224,7 @@ export function drawPortrait(spec) {
   if (s.metaFx === 'seams') { c.adjust((x, y, i) => c.mat[i] === skin && (Math.floor(x) === cx + 3 || Math.floor(y) === ey + 4) && headT(x, y), () => K(1)); for (const [px, py] of [[cx - 6, cy - 6], [cx + 6, cy - 6], [cx + 7, ey + 6]]) c.px(px, py, c.m('#e0e8f0', { line: false }), 0.9); }
 
   // facial hair before features so the mouth stays readable
+  featuresAt(fx);
   const beardM = c.m(s.bc || s.hc || '#2a201c');
   if (s.beard === 'full' || s.beard === 'big') {
     const big = s.beard === 'big';
@@ -220,6 +239,7 @@ export function drawPortrait(spec) {
   if (s.beard === 'big') for (let y = 56; y < 68; y += 4) c.fill(rect(cx - 1, y, cx + 1, y + 2), c.m('#c8a040', { line: false }), flat(0.7));
 
   drawMarks();
+  featuresAt(cx0);
   drawHair();
   if (s.horns) {
     const hm = c.m(s.hornc || '#d8ccb0');
@@ -228,7 +248,12 @@ export function drawPortrait(spec) {
       c.fill(stroke(p, big ? 4 : 2.8, 0.8), hm, (x, y) => sphere(cx + side * (rx + 3), cy - ry, 8, 10, 0.25)(x, y) - (Math.floor(y) % 3 === 0 ? 0.12 : 0));
     }
   }
+  c.popXf();
   drawFront();
+  drawPose(P);
+  P.fdst = ((m) => (x, y) => { const [a, bb, cc, d, e, f] = m || [1, 0, 0, 1, 0, 0]; return [a * x + cc * y + e, bb * x + d * y + f]; })(c.fwd);
+  c.popXf();
+  drawVehicle(P, 'front');
 
   return c.render({ rim: s.rim || accent, ghost: s.ghost || 0 });
 

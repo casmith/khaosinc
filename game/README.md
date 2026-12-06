@@ -74,9 +74,11 @@ node tools/make-playlist.mjs
 
 ## Crew portraits
 
-The 90 crew portraits in `src/ui/portraits/` are 80×80 pixel art, drawn in code in a 16-bit style
-(15-bit color, 4-shade ramps, selective outlines, dithering, neon rim light). Each crew's look is
-described in `tools/portrait-specs.mjs`: metatype, hair, eyes, cyberware, outfit, extras and backdrop.
+The 90 crew portraits in `src/ui/portraits/` are 80×80 images drawn in code in a mid-90s PC
+high-color style (RGB565, smooth shading, soft edges, film grain) under a dark dystopian grade.
+Each crew's look is described in `tools/portrait-specs.mjs`: metatype, hair, eyes, cyberware, outfit,
+extras and backdrop, plus a pose layer (head turn and tilt, arms with weapons or gear, and vehicles:
+bike, car, boat, cockpit). Poses and vehicles live in `tools/poses.mjs`.
 Regenerate them, plus the contact sheet at `docs/portraits.png`:
 
 ```sh
@@ -100,7 +102,7 @@ src/engine/ai.js     rival bosses
 src/engine/view.js   per-player redacted views, orders as data (shared by client and server)
 src/ui/              DOM UI (main.js, net.js multiplayer client, art.js, music.js, style.css)
 server/              Node server: static files, REST + SSE API (index.mjs), rooms.mjs, store.mjs
-tools/               make-portraits.mjs (+ portrait.mjs, pixel.mjs, portrait-specs.mjs), make-playlist.mjs
+tools/               make-portraits.mjs (+ portrait.mjs, poses.mjs, pixel.mjs, portrait-specs.mjs), make-playlist.mjs
 tests/               engine.test.mjs, net.test.mjs, sim.mjs (AI-vs-AI simulation)
 deploy/k8s/          Kubernetes manifest
 ```
