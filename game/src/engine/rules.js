@@ -449,12 +449,19 @@ function runCombat(game, attackers) {
     }
   }
   runCops(game, hurt);
-  // Stamp crew identity on each hit so reports survive deaths and fog of war.
+  // Stamp crew identity on each hit so reports survive deaths and fog of war, plus the target's
+  // force before and after the hit so the battle view can draw health and deaths (fight damage
+  // only; patrol drones hit separately).
   const byId = new Map(game.crews.map((c) => [c.id, c]));
+  const left = new Map();
   for (const rec of game.combats) for (const hit of rec.hits) {
     const f = byId.get(hit.from), t = byId.get(hit.to);
-    if (f) Object.assign(hit, { fromType: f.type, fromOwner: f.owner });
-    if (t) Object.assign(hit, { toType: t.type, toOwner: t.owner });
+    if (f) Object.assign(hit, { fromType: f.type, fromOwner: f.owner, fromForce: f.force });
+    if (t) {
+      const before = left.get(t.id) ?? t.force, after = Math.max(0, before - hit.dmg);
+      left.set(t.id, after);
+      Object.assign(hit, { toType: t.type, toOwner: t.owner, toForce: before, left: after });
+    }
   }
   for (const [c, dmg] of pending) c.force -= Math.min(TUNING.maxForce, dmg);
   killDead(game);

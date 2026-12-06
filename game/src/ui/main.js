@@ -8,6 +8,7 @@ import { planAI } from '../engine/ai.js';
 import { viewFor, collectOrders, applyOrders } from '../engine/view.js';
 import { api, Session, playerName, setPlayerName, seatFor, saveSeat, forgetSeat } from './net.js';
 import { districtArt, portrait, gearIcon, venueIcon, skyline, sfx, toggleSound, soundOn, DRONE_ICON } from './art.js';
+import { watchFights, demoFight } from './battle.js';
 import { music, start as startMusic, next as nextTrack, prev as prevTrack, setEnabled as setMusic, setVolume, trackLabel } from './music.js';
 
 // Crew portraits are 80×80 pixel art from tools/make-portraits.mjs; integer sizes keep them crisp.
@@ -454,7 +455,7 @@ function renderModal() {
     body = h`<h2 style="margin-bottom:12px">${game.over ? 'Final report' : `Week ${turnDate(game.turn)}`}</h2>
       ${game.over ? renderEndgame() : ''}
       ${evs.map((e) => `<div class="event ${e.kind}">${esc(e.text)}</div>`).join('') || '<div class="dim">A quiet week.</div>'}
-      ${fights.length ? h`<h3 style="margin-top:14px">Street fights</h3>${fights.map(renderFight).join('')}` : ''}
+      ${fights.length ? h`<div class="row" style="margin-top:14px;justify-content:space-between"><h3 style="margin:0">Street fights</h3><button class="small" data-watch="0">▶ Watch${fights.length > 1 ? ' all' : ''}</button></div>${fights.map(renderFight).join('')}` : ''}
       <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="primary" data-close>Continue</button></div>`;
     if (!evs.length && !fights.length && !game.over) { ui.modal = null; return; }
   } else if (m === 'menu' && net) {
@@ -483,14 +484,19 @@ function renderModal() {
   if (net) bindNetModal(wrap);
   bindMusic(wrap);
   wrap.querySelector('[data-help]')?.addEventListener('click', () => { ui.modal = 'help'; renderModal(); });
+  wrap.querySelectorAll('[data-watch]').forEach((b) => b.addEventListener('click', () => {
+    const fights = game.combats.filter((r) => r.hits.some((x) => involves(x)));
+    const one = b.dataset.one !== undefined;
+    watchFights(one ? [fights[+b.dataset.watch]] : fights, { me: ui.me, players: game.players, districtName });
+  }));
 }
 
 const involves = (hit) => hit.fromOwner === ui.me || hit.toOwner === ui.me;
 function crewName(type, owner) {
   return type ? `<span style="color:${game.players[owner].color}">${esc(CREW_BY_ID[type].name)}</span>` : '<span class="dim">(unknown)</span>';
 }
-function renderFight(r) {
-  return h`<div class="dim" style="margin-top:6px">${districtName(r.d)}</div>${r.hits.map((x) => h`
+function renderFight(r, i) {
+  return h`<div class="dim row" style="margin-top:6px;justify-content:space-between">${districtName(r.d)}<button class="small" data-watch="${i}" data-one>Watch</button></div>${r.hits.map((x) => h`
     <div class="hit"><div>${crewName(x.fromType, x.fromOwner)}</div><div>${x.evaded ? 'missed (hidden)' : `${x.retaliation ? '↩' : '→'} ${x.dmg} dmg`}</div><div>${crewName(x.toType, x.toOwner)}</div></div>`).join('')}`;
 }
 
@@ -547,6 +553,7 @@ function boot() {
     clean();
     return openNet(id, q.get('token')).catch((e) => openLobby(e.message));
   }
+  if (location.hash === '#battle-demo') { const d = demoFight(); return watchFights(d.recs, { me: 0, players: d.players }).then(() => { history.replaceState(null, '', location.pathname); renderSetup(); }); }
   if (q.get('join')) { lobby.code = q.get('join'); lobby.tab = 'open'; clean(); return openLobby(); }
   renderSetup();
 }
