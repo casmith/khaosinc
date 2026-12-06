@@ -1,5 +1,6 @@
 import './migrate.js';
 import { helpHtml } from './help.js';
+import { researchHtml, bindResearch } from './research.js';
 import { VENUES, CREW_BY_ID, GEAR_BY_ID, SCENARIOS, TIME_LIMITS, STAT_LABELS, STATS, BOSS_COLORS, BOSS_FACES, AI_FACES } from '../engine/data.js';
 import {
   newGame, resolveTurn, ORDERS, availableOrders, setOrder, studyOptions, buyOptions, neighbors, districtName,
@@ -154,7 +155,7 @@ function render() {
       <div class="bosses">${bossBar()}</div>
       <span class="spacer"></span>
       ${net ? `<span id="timer" class="timer"></span><button id="comlink" class="small ${net.unread ? 'blink' : ''}" title="Comlink">✉${net.unread ? ` ${net.unread}` : ''}</button>` : ''}
-      ${musicControls('top')}<button id="sound" class="small" title="Sound effects">${soundOn ? '🔊' : '🔇'}</button><button id="help" class="small" title="How the game works, every stat, and notes for Chaos Overlords players">Help</button><button id="menu" class="small">Menu</button>
+      ${musicControls('top')}<button id="sound" class="small" title="Sound effects">${soundOn ? '🔊' : '🔇'}</button><button id="research" class="small" title="Every piece of gear: what it does, what it costs, and who can research or buy it">Research</button><button id="help" class="small" title="How the game works, every stat, and notes for Chaos Overlords players">Help</button><button id="menu" class="small">Menu</button>
       <span id="endwrap">${endButton(me)}</span>
     </div>
     <div class="mapwrap"><div class="map" style="background-image:url(${cityMap(game.districts)})">${game.districts.map(renderTile).join('')}</div></div>
@@ -562,6 +563,7 @@ function bind() {
   app.querySelector('#sound').onclick = () => { toggleSound(); render(); };
   app.querySelector('#menu').onclick = () => { ui.modal = 'menu'; renderModal(); };
   app.querySelector('#help').onclick = () => { ui.modal = 'help'; renderModal(); };
+  app.querySelector('#research').onclick = () => { ui.modal = 'research'; renderModal(); };
   app.querySelectorAll('.bosses .boss').forEach((el, i) => (el.ondblclick = () => { ui.rankFocus = game.players[i].id; ui.modal = 'rankings'; renderModal(); }));
 }
 
@@ -720,6 +722,8 @@ function renderModal() {
       <div class="row"><button data-save>Save</button><button data-quit>Quit to title</button><button data-help>How to play</button><button data-close>Back</button></div>`;
   } else if (m === 'help') {
     body = helpHtml(ui.helpTab);
+  } else if (m === 'research') {
+    body = researchHtml(game, ui.me, ui.research ??= {});
   } else if (m.confirm) {
     body = h`<h2 style="margin-bottom:12px">${net ? 'Lock in your orders?' : 'End the turn?'}</h2><p>${esc(m.confirm)}</p>
       <div class="row" style="justify-content:flex-end"><button data-close>Keep planning</button><button class="primary" data-force>${net ? 'Lock in' : 'End turn anyway'}</button></div>`;
@@ -738,6 +742,7 @@ function renderModal() {
   wrap.querySelector('[data-help]')?.addEventListener('click', () => { ui.modal = 'help'; renderModal(); });
   wrap.querySelectorAll('[data-rank-focus]').forEach((b) => b.addEventListener('click', () => { ui.rankFocus = +b.dataset.rankFocus; renderModal(); }));
   wrap.querySelectorAll('[data-helptab]').forEach((b) => b.addEventListener('click', () => { ui.helpTab = b.dataset.helptab; renderModal(); }));
+  if (m === 'research') bindResearch(wrap, { game, me: ui.me, st: ui.research, locked: locked(), refresh: render });
 }
 
 const involves = (hit) => hit.fromOwner === ui.me || hit.toOwner === ui.me;
