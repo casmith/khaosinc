@@ -57,14 +57,12 @@ h3 { font-size: 13px; text-transform: uppercase; color: var(--dim); margin-botto
 .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 
 .mapwrap { display: flex; align-items: center; justify-content: center; min-height: 0; }
-.map { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; width: min(100%, calc(100vh - 110px)); aspect-ratio: 1; }
-.tile {
-  position: relative; border-radius: 6px; background: #151d27; border: 1px solid var(--line); cursor: pointer;
-  overflow: hidden; transition: transform .08s;
-}
-.tile:hover { transform: scale(1.03); z-index: 2; }
-.tile.sel { outline: 2px solid #fff; outline-offset: 1px; z-index: 3; }
-.tile.target { outline: 2px dashed var(--warn); outline-offset: -3px; }
+.map { display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); width: min(100%, calc(100vh - 110px)); aspect-ratio: 1; }
+/* sectors are just borders over the one city map */
+.tile { position: relative; cursor: pointer; box-shadow: inset 0 0 0 .5px rgba(150,185,220,.22); }
+.tile:hover { background: rgba(255,255,255,.07); }
+.tile.sel { outline: 2px solid #fff; outline-offset: -2px; z-index: 3; }
+.tile.target { outline: 2px dashed var(--warn); outline-offset: -4px; z-index: 2; }
 .tile .fill { position: absolute; inset: 0; opacity: .28; }
 .tile .name { position: absolute; top: 3px; left: 5px; font-size: 10px; color: var(--dim); }
 .tile .tier { position: absolute; top: 3px; right: 5px; font-size: 9px; letter-spacing: 1px; color: #9fb3c8; }
@@ -138,11 +136,9 @@ h3 { font-size: 13px; text-transform: uppercase; color: var(--dim); margin-botto
 .hero { position: relative; margin: -32px -32px 20px; height: 200px; overflow: hidden; border-radius: 14px 14px 0 0; }
 .hero .skyline { position: absolute; inset: 0; width: 100%; height: 100%; }
 .hero .logo { position: absolute; left: 32px; bottom: 18px; text-shadow: 0 2px 20px rgba(0,0,0,.6); }
-.map { background: #0c1a28; padding: 6px; border-radius: 10px; box-shadow: inset 0 0 40px #000; }
-.tile { background: #0f2233; border-color: #13283a; }
-.tile .art { position: absolute; inset: 0; width: 100%; height: 100%; }
-.tile .fill { opacity: .22; mix-blend-mode: screen; }
-.tile .border { position: absolute; inset: 0; border: 2px solid; border-radius: 6px; opacity: .8; }
+.map { background: #0c1a28 center / 100% 100% no-repeat; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.tile .fill { opacity: .2; mix-blend-mode: screen; }
+.tile .border { position: absolute; inset: 0; opacity: .9; pointer-events: none; }
 .tile .name, .tile .tier { text-shadow: 0 1px 2px #000; z-index: 1; color: #c8d6e5; }
 .tile .icons, .tile .hq, .tile .arrow { z-index: 1; }
 .ico { width: 14px; height: 14px; vertical-align: -2px; flex: none; }

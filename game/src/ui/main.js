@@ -7,7 +7,7 @@ import {
 import { planAI } from '../engine/ai.js';
 import { viewFor, collectOrders, applyOrders } from '../engine/view.js';
 import { api, Session, playerName, setPlayerName, seatFor, saveSeat, forgetSeat } from './net.js';
-import { districtArt, portrait, gearIcon, venueIcon, skyline, sfx, toggleSound, soundOn, DRONE_ICON } from './art.js';
+import { cityMap, portrait, gearIcon, venueIcon, skyline, sfx, toggleSound, soundOn, DRONE_ICON } from './art.js';
 import { watchFights, demoFight } from './battle.js';
 import { music, start as startMusic, next as nextTrack, prev as prevTrack, setEnabled as setMusic, setVolume, trackLabel } from './music.js';
 
@@ -109,7 +109,7 @@ function render() {
       ${musicControls('top')}<button id="sound" class="small" title="Sound effects">${soundOn ? '🔊' : '🔇'}</button><button id="menu" class="small">Menu</button>
       <span id="endwrap">${endButton(me)}</span>
     </div>
-    <div class="mapwrap"><div class="map">${game.districts.map(renderTile).join('')}</div></div>
+    <div class="mapwrap"><div class="map" style="background-image:url(${cityMap(game.districts)})">${game.districts.map(renderTile).join('')}</div></div>
     <div class="side">
       ${renderDistrict()}
       ${renderHire()}
@@ -150,10 +150,13 @@ function renderTile(d) {
   const movers = game.crews.filter((c) => c.owner === ui.me && c.order?.kind === 'move' && c.district === d.id);
   const sel = ui.sel !== null && game.districts[ui.sel];
   const isTarget = sel && game.crews.some((c) => c.owner === ui.me && c.district === ui.sel && c.order?.kind === 'move' && c.order.target === d.id);
+  // Territory outline: only on edges where the neighbouring sector has a different owner (or the map ends).
+  const [x, y] = coords(d.id), N = Math.sqrt(game.districts.length);
+  const other = (nx, ny) => nx < 0 || ny < 0 || nx >= N || ny >= N || game.districts[ny * N + nx].owner !== d.owner;
+  const edge = (on) => (on ? `3px solid ${owner?.color}` : 'none');
   return h`
   <div class="tile ${ui.sel === d.id ? 'sel' : ''} ${isTarget ? 'target' : ''}" data-d="${d.id}" title="${districtName(d.id)} · tier ${d.tier}">
-    ${districtArt(d)}
-    ${owner ? `<div class="fill" style="background:${owner.color}"></div><div class="border" style="border-color:${owner.color}"></div>` : ''}
+    ${owner ? `<div class="fill" style="background:${owner.color}"></div><div class="border" style="border-top:${edge(other(x, y - 1))};border-right:${edge(other(x + 1, y))};border-bottom:${edge(other(x, y + 1))};border-left:${edge(other(x - 1, y))}"></div>` : ''}
     ${d.heart && game.scenario === 'heart' ? '<div class="heart"></div>' : ''}
     <span class="name">${districtName(d.id)}</span>
     <span class="tier">${'◆'.repeat(d.tier)}</span>

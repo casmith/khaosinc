@@ -17,61 +17,114 @@ export function rngFrom(seed) {
 }
 const pickR = (r, arr) => arr[Math.floor(r() * arr.length)];
 
-// ---------------- district tiles ----------------
-const tileCache = new Map();
+// ---------------- city map ----------------
+// One continuous map of the Barrens under the 8×8 sector grid, drawn once per game (building density
+// follows each sector's tier) and used as the map's background image. To use a painted or generated
+// map instead, set CITY_IMAGE to its URL (e.g. 'src/ui/map/city.png'); it is stretched to the square map.
+export const CITY_IMAGE = null;
+const cityCache = new Map();
 
-export function districtArt(d) {
-  const key = `${d.id}:${d.tier}`;
-  if (tileCache.has(key)) return tileCache.get(key);
-  const r = rngFrom(hashStr(`district-${d.id}`) ^ (d.tier * 7919));
-  let svg = '';
-  // water ripples
-  for (let i = 0; i < 5; i++) {
-    const y = 8 + r() * 86, x = r() * 70;
-    svg += `<path d="M${x} ${y} q4 -2 8 0 t8 0" stroke="#1d3a52" stroke-width="1" fill="none" opacity=".7"/>`;
+export function cityMap(districts, size = 8) {
+  if (CITY_IMAGE) return CITY_IMAGE;
+  const key = districts.map((d) => d.tier).join('');
+  if (cityCache.has(key)) return cityCache.get(key);
+  const S = 1024, cell = S / size, r = rngFrom(hashStr(`city-${key}`));
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const x = c.getContext('2d');
+  const tierAt = (px, py) => districts[Math.min(size - 1, Math.max(0, Math.floor(py / cell))) * size + Math.min(size - 1, Math.max(0, Math.floor(px / cell)))].tier;
+  const rnd = (a, b) => a + r() * (b - a);
+  const pick = (arr) => arr[Math.floor(r() * arr.length)];
+
+  // streets are the ground; blocks sit on top
+  x.fillStyle = '#1a2129'; x.fillRect(0, 0, S, S);
+  const lines = () => { const out = [-20]; let p = rnd(30, 70); while (p < S - 30) { out.push(p); p += rnd(80, 150); } out.push(S + 20); return out; };
+  const xs = lines(), ys = lines();
+  const lots = [];
+  for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < ys.length - 1; j++) {
+    const bx = xs[i] + 5, by = ys[j] + 5, bw = xs[i + 1] - xs[i] - 10, bh = ys[j + 1] - ys[j] - 10;
+    // split each block by alleys into a few lots
+    const split = (lx, ly, lw, lh, depth) => {
+      if (depth > 2 || (lw < 46 && lh < 46) || r() < 0.25 * depth) { lots.push([lx, ly, lw, lh]); return; }
+      if (lw > lh) { const k = lw * rnd(0.35, 0.65); split(lx, ly, k - 2, lh, depth + 1); split(lx + k + 2, ly, lw - k - 2, lh, depth + 1); }
+      else { const k = lh * rnd(0.35, 0.65); split(lx, ly, lw, k - 2, depth + 1); split(lx, ly + k + 2, lw, lh - k - 2, depth + 1); }
+    };
+    split(bx, by, bw, bh, 0);
   }
-  // island block
-  const inset = 9 + r() * 4;
-  svg += `<rect x="${inset}" y="${inset}" width="${100 - inset * 2}" height="${100 - inset * 2}" rx="6" fill="#16202b" stroke="#22303f"/>`;
-  // flooded street cutting through low tiers
-  if (d.tier <= 2 && r() < 0.6) {
-    const vertical = r() < 0.5, p = 35 + r() * 30;
-    svg += vertical
-      ? `<rect x="${p}" y="${inset}" width="7" height="${100 - inset * 2}" fill="#0f2233"/>`
-      : `<rect x="${inset}" y="${p}" width="${100 - inset * 2}" height="7" fill="#0f2233"/>`;
-  }
-  // buildings, drawn back to front for a little depth
-  const count = 3 + d.tier * 2;
-  const blds = [];
-  for (let i = 0; i < count; i++) {
-    const w = 9 + r() * (8 + d.tier * 2);
-    const h = 10 + r() * (8 + d.tier * 12);
-    const x = inset + 3 + r() * (100 - inset * 2 - w - 6);
-    const base = 30 + r() * (100 - inset * 2 - 26);
-    blds.push({ x, w, h, base: Math.min(base + h * 0.4, 100 - inset - 3) });
-  }
-  blds.sort((a, b) => a.base - b.base);
-  for (const b of blds) {
-    const top = Math.max(inset + 2, b.base - b.h);
-    const shade = 28 + Math.floor(r() * 16);
-    svg += `<rect x="${b.x.toFixed(1)}" y="${top.toFixed(1)}" width="${b.w.toFixed(1)}" height="${(b.base - top).toFixed(1)}" fill="rgb(${shade - 6},${shade + 4},${shade + 16})" stroke="#0a0f15" stroke-width=".6"/>`;
-    // roof detail on tall towers
-    if (b.h > 40) svg += `<rect x="${(b.x + b.w / 2 - 0.6).toFixed(1)}" y="${(top - 5).toFixed(1)}" width="1.2" height="5" fill="#3a4c60"/><circle cx="${(b.x + b.w / 2).toFixed(1)}" cy="${(top - 5).toFixed(1)}" r="1" fill="#ff5d73"/>`;
-    // windows
-    for (let wy = top + 3; wy < b.base - 3; wy += 4.5) {
-      for (let wx = b.x + 2; wx < b.x + b.w - 2.5; wx += 3.5) {
-        if (r() < 0.32) svg += `<rect x="${wx.toFixed(1)}" y="${wy.toFixed(1)}" width="1.6" height="2" fill="${r() < 0.8 ? '#ffd27a' : '#7fe8ff'}" opacity="${(0.45 + r() * 0.5).toFixed(2)}"/>`;
-      }
+  const lights = [];
+  for (const [lx, ly, lw, lh] of lots) {
+    const t = tierAt(lx + lw / 2, ly + lh / 2);
+    x.fillStyle = ['#17150f', '#191b1a', '#1b1f24', '#1c2129'][t - 1]; x.fillRect(lx, ly, lw, lh);
+    if (t === 1) {
+      // Barrens: rubble, burnt-out shells, the odd squat and trash fire
+      for (let k = 0; k < lw * lh / 260; k++) { x.fillStyle = pick(['#24201a', '#2b261d', '#1e1c18', '#302a20']); x.fillRect(lx + rnd(0, lw - 6), ly + rnd(0, lh - 6), rnd(2, 7), rnd(2, 6)); }
+      if (r() < 0.55) { const w = rnd(14, Math.min(40, lw - 4)), h = rnd(12, Math.min(34, lh - 4)), sx = lx + rnd(2, lw - w - 2), sy = ly + rnd(2, lh - h - 2); x.fillStyle = '#0d0c0a'; x.fillRect(sx, sy, w, h); x.strokeStyle = '#3a3226'; x.lineWidth = 2; x.strokeRect(sx, sy, w, h); }
+      if (r() < 0.18) lights.push([lx + rnd(4, lw - 4), ly + rnd(4, lh - 4), '#ff8a2a', 9]);
+      continue;
+    }
+    const n = t === 2 ? Math.round(lw * lh / 500) : t === 3 ? Math.round(lw * lh / 1100) : Math.max(1, Math.round(lw * lh / 2600));
+    for (let k = 0; k < Math.max(1, n); k++) {
+      if (t === 2 && r() < 0.2) continue;   // empty lot
+      const max = t === 2 ? 22 : t === 3 ? 40 : 70;
+      const w = Math.min(lw - 4, rnd(max * 0.45, max)), h = Math.min(lh - 4, rnd(max * 0.45, max));
+      if (w < 5 || h < 5) continue;
+      const bx = lx + rnd(2, lw - w - 2), by = ly + rnd(2, lh - h - 2), sh = t * 2 + 2;
+      x.fillStyle = 'rgba(0,0,0,0.45)'; x.fillRect(bx + sh, by + sh, w, h);   // shadow to the south-east
+      const roof = t === 2 ? pick(['#2b2722', '#27292b', '#2e2a24', '#23272a']) : t === 3 ? pick(['#2a3039', '#2f343c', '#272c33']) : pick(['#323c4a', '#384354', '#2c3644', '#3b4250']);
+      x.fillStyle = roof; x.fillRect(bx, by, w, h);
+      x.fillStyle = 'rgba(255,255,255,0.06)'; x.fillRect(bx, by, w, 2); x.fillRect(bx, by, 2, h);
+      x.fillStyle = 'rgba(0,0,0,0.25)'; x.fillRect(bx, by + h - 2, w, 2); x.fillRect(bx + w - 2, by, 2, h);
+      if (t >= 3) for (let q = 0; q < (t === 4 ? 4 : 2); q++) { x.fillStyle = 'rgba(0,0,0,0.3)'; x.fillRect(bx + rnd(3, w - 9), by + rnd(3, h - 9), rnd(3, 7), rnd(3, 7)); }
+      if (t === 4 && w > 34 && h > 34 && r() < 0.3) { x.strokeStyle = '#5a6577'; x.lineWidth = 1.5; x.beginPath(); x.arc(bx + w / 2, by + h / 2, Math.min(w, h) * 0.28, 0, Math.PI * 2); x.stroke(); }
+      if (t >= 3 && r() < 0.35) lights.push([bx + rnd(2, w - 2), by + rnd(2, h - 2), pick(['#ff3fa4', '#3ff0ff', '#ffb03f', '#9dff3f']), 6]);
+      if (t === 4 && r() < 0.5) lights.push([bx + w / 2, by + h / 2, '#ff5d73', 3]);
     }
   }
-  // stilts / pier posts on low tiers
-  if (d.tier === 1) for (let i = 0; i < 4; i++) {
-    const x = inset + 4 + r() * (90 - inset * 2);
-    svg += `<rect x="${x.toFixed(1)}" y="${100 - inset - 2}" width="1.4" height="6" fill="#2b2418"/>`;
+  // arterial markings and streetlights
+  x.strokeStyle = 'rgba(190,170,90,0.18)'; x.lineWidth = 1; x.setLineDash([6, 8]);
+  for (const p of xs) { x.beginPath(); x.moveTo(p, 0); x.lineTo(p, S); x.stroke(); }
+  for (const p of ys) { x.beginPath(); x.moveTo(0, p); x.lineTo(S, p); x.stroke(); }
+  x.setLineDash([]);
+  for (const p of xs) for (let q = rnd(0, 30); q < S; q += 34) if (tierAt(p, q) > 1 || r() < 0.3) lights.push([p, q, '#ffd27a', 3]);
+  // the river winding north to south, with bridges where the arterials cross
+  const river = [];
+  let rx = rnd(S * 0.2, S * 0.75);
+  for (let py = -20; py <= S + 20; py += 32) { river.push([rx, py]); rx += rnd(-28, 28); rx = Math.max(S * 0.12, Math.min(S * 0.88, rx)); }
+  const path = () => { x.beginPath(); river.forEach(([px, py], i) => (i ? x.lineTo(px, py) : x.moveTo(px, py))); };
+  x.lineJoin = x.lineCap = 'round';
+  x.strokeStyle = '#2a2a24'; x.lineWidth = 52; path(); x.stroke();
+  x.strokeStyle = '#0b1a28'; x.lineWidth = 40; path(); x.stroke();
+  x.strokeStyle = 'rgba(80,130,170,0.12)'; x.lineWidth = 2;
+  for (let k = 0; k < 40; k++) { const [px, py] = pick(river); x.beginPath(); x.moveTo(px - 8 + rnd(-8, 8), py + rnd(-10, 10)); x.lineTo(px + 6 + rnd(-8, 8), py + rnd(-10, 10)); x.stroke(); }
+  for (const p of ys) {
+    if (p < 0 || p > S) continue;
+    const near = river.reduce((a, b) => (Math.abs(b[1] - p) < Math.abs(a[1] - p) ? b : a));
+    x.fillStyle = '#2b323b'; x.fillRect(near[0] - 34, p - 5, 68, 10);
+    x.fillStyle = '#4a525c'; x.fillRect(near[0] - 34, p - 5, 68, 1.5); x.fillRect(near[0] - 34, p + 3.5, 68, 1.5);
   }
-  const out = `<svg class="art" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${svg}</svg>`;
-  tileCache.set(key, out);
-  return out;
+  // an elevated freeway sweeping across the map
+  const fw = []; let fy = rnd(S * 0.2, S * 0.8);
+  for (let px = -40; px <= S + 40; px += 64) { fw.push([px, fy]); fy += rnd(-30, 30); }
+  const fpath = () => { x.beginPath(); fw.forEach(([px, py], i) => (i ? x.lineTo(px, py) : x.moveTo(px, py))); };
+  x.strokeStyle = 'rgba(0,0,0,0.5)'; x.lineWidth = 26; x.save(); x.translate(8, 8); fpath(); x.stroke(); x.restore();
+  x.strokeStyle = '#4a525c'; x.lineWidth = 22; fpath(); x.stroke();
+  x.strokeStyle = '#2c333c'; x.lineWidth = 18; fpath(); x.stroke();
+  x.strokeStyle = 'rgba(200,190,120,0.25)'; x.lineWidth = 1; x.setLineDash([8, 10]); fpath(); x.stroke(); x.setLineDash([]);
+  // lights glow on top
+  x.globalCompositeOperation = 'lighter';
+  for (const [lx, ly, col, rad] of lights) {
+    const g = x.createRadialGradient(lx, ly, 0, lx, ly, rad);
+    g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.globalAlpha = 0.55; x.fillStyle = g; x.fillRect(lx - rad, ly - rad, rad * 2, rad * 2);
+  }
+  x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+  // smog and a vignette
+  const v = x.createRadialGradient(S / 2, S / 2, S * 0.3, S / 2, S / 2, S * 0.75);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.45)');
+  x.fillStyle = v; x.fillRect(0, 0, S, S);
+  const url = c.toDataURL('image/png');
+  cityCache.set(key, url);
+  return url;
 }
 
 export const DRONE_ICON = `<svg viewBox="0 0 24 24" class="ico"><path d="M4 9h6M14 9h6" stroke="currentColor" stroke-width="2"/><rect x="8" y="9" width="8" height="6" rx="2" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="#012"/><path d="M12 15v4" stroke="currentColor" stroke-width="1.5"/></svg>`;

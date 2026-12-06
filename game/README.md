@@ -134,6 +134,11 @@ deploy/k8s/          Kubernetes manifest
 
 The engine has no DOM dependencies; the multiplayer server runs the same code authoritatively.
 
+The city view is one continuous map of the Barrens with the 8×8 sectors drawn as borders over it, and
+each boss's territory outlined as a single region. The map is drawn per game in `cityMap()` in
+`src/ui/art.js` (building density follows sector tiers). To use a painted or generated map instead,
+set `CITY_IMAGE` there to an image URL such as `src/ui/map/city.png`.
+
 ## Turn structure
 
 1. Everyone plans orders (hotseat humans in sequence, or all at once online; AI plans on resolve).
