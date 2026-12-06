@@ -53,8 +53,8 @@ export function workflow({ prompt, negative, pose, ref, seed, batch = 1, steps =
 }
 
 // Plain txt2img scene: SDXL + pixel-art LoRA, no pose control. Used for venue art.
-export function sceneWorkflow({ prompt, negative, seed, batch = 1, steps = 30, cfg = 6.5, lora = 0.8, width = 1216, height = 768, prefix = 'scene' }) {
-  return {
+export function sceneWorkflow({ prompt, negative, seed, batch = 1, steps = 30, cfg = 6.5, lora = 0.8, width = 1216, height = 768, prefix = 'scene', ref = null, ipWeight = 0.5 }) {
+  const w = {
     1: { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: 'sd_xl_base_1.0.safetensors' } },
     2: { class_type: 'LoraLoader', inputs: { model: ['1', 0], clip: ['1', 1], lora_name: 'pixel-art-xl.safetensors', strength_model: lora, strength_clip: lora } },
     3: { class_type: 'CLIPTextEncode', inputs: { clip: ['2', 1], text: prompt } },
@@ -64,4 +64,12 @@ export function sceneWorkflow({ prompt, negative, seed, batch = 1, steps = 30, c
     10: { class_type: 'VAEDecode', inputs: { samples: ['9', 0], vae: ['1', 2] } },
     11: { class_type: 'SaveImage', inputs: { images: ['10', 0], filename_prefix: prefix } },
   };
+  // Optional IP-Adapter reference (an uploaded image name) to keep a character's look.
+  if (ref) {
+    w[12] = { class_type: 'LoadImage', inputs: { image: ref } };
+    w[13] = { class_type: 'IPAdapterUnifiedLoader', inputs: { model: ['2', 0], preset: 'PLUS (high strength)' } };
+    w[14] = { class_type: 'IPAdapterAdvanced', inputs: { model: ['13', 0], ipadapter: ['13', 1], image: ['12', 0], weight: ipWeight, weight_type: 'linear', combine_embeds: 'concat', start_at: 0, end_at: 0.8, embeds_scaling: 'V only' } };
+    w[9].inputs.model = ['14', 0];
+  }
+  return w;
 }
