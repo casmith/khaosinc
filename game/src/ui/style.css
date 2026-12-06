@@ -310,3 +310,16 @@ a.button:hover { border-color: var(--accent); }
 .side .panel { background: none; border: 0; padding: 0; }
 .side .vcol, .side .dcol > .panel + .panel, .side .dcol > .panel { padding-top: 10px; border-top: 1px solid var(--line); }
 .side .dhead { padding-bottom: 2px; }
+
+/* help popup */
+.modal.helpmodal { width: min(980px, 94vw); max-height: 88vh; }
+.helphead { position: sticky; top: -20px; background: var(--panel); padding: 0 0 10px; margin-bottom: 6px; border-bottom: 1px solid var(--line); z-index: 1; }
+.helphead h2 { margin: 0 0 8px; }
+.helptabs button { flex: none; }
+.help h3 { margin: 16px 0 6px; }
+.help ol, .help ul { margin: 6px 0; padding-left: 22px; }
+.help li { margin: 2px 0; }
+.helptable { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 12px; }
+.helptable th { text-align: left; color: var(--dim); font-weight: 600; text-transform: uppercase; font-size: 11px; border-bottom: 1px solid var(--line); padding: 4px 8px 4px 0; }
+.helptable td { vertical-align: top; padding: 6px 8px 6px 0; border-bottom: 1px solid rgba(150, 185, 220, .08); }
+.helptable td:first-child { white-space: nowrap; }

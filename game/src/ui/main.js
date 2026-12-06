@@ -1,4 +1,5 @@
 import './migrate.js';
+import { helpHtml } from './help.js';
 import { CREW_BY_ID, GEAR_BY_ID, SCENARIOS, TIME_LIMITS, STAT_LABELS, STATS, BOSS_COLORS, BOSS_FACES, AI_FACES } from '../engine/data.js';
 import {
   newGame, resolveTurn, ORDERS, availableOrders, setOrder, studyOptions, buyOptions, neighbors, districtName,
@@ -87,7 +88,7 @@ function renderSetup() {
       <button id="mp">Multiplayer</button>
       ${saved ? '<button id="load">Continue saved game</button>' : ''}
       <span class="spacer"></span>
-      <button id="howto">How to play</button>
+      <button id="howto">Help</button>
     </div>
   </div>`;
   app.querySelectorAll('[data-scn]').forEach((b) => (b.onclick = () => { setup.scenario = b.dataset.scn; renderSetup(); }));
@@ -149,7 +150,7 @@ function render() {
       <div class="bosses">${bossBar()}</div>
       <span class="spacer"></span>
       ${net ? `<span id="timer" class="timer"></span><button id="comlink" class="small ${net.unread ? 'blink' : ''}" title="Comlink">✉${net.unread ? ` ${net.unread}` : ''}</button>` : ''}
-      ${musicControls('top')}<button id="sound" class="small" title="Sound effects">${soundOn ? '🔊' : '🔇'}</button><button id="menu" class="small">Menu</button>
+      ${musicControls('top')}<button id="sound" class="small" title="Sound effects">${soundOn ? '🔊' : '🔇'}</button><button id="help" class="small" title="How the game works, every stat, and notes for Chaos Overlords players">Help</button><button id="menu" class="small">Menu</button>
       <span id="endwrap">${endButton(me)}</span>
     </div>
     <div class="mapwrap"><div class="map" style="background-image:url(${cityMap(game.districts)})">${game.districts.map(renderTile).join('')}</div></div>
@@ -519,6 +520,7 @@ function bind() {
   bindMusic(app);
   app.querySelector('#sound').onclick = () => { toggleSound(); render(); };
   app.querySelector('#menu').onclick = () => { ui.modal = 'menu'; renderModal(); };
+  app.querySelector('#help').onclick = () => { ui.modal = 'help'; renderModal(); };
 }
 
 function defaultTarget(c, kind) {
@@ -643,7 +645,7 @@ function renderModal() {
       <h3 style="margin-top:16px">Game</h3>
       <div class="row"><button data-save>Save</button><button data-quit>Quit to title</button><button data-help>How to play</button><button data-close>Back</button></div>`;
   } else if (m === 'help') {
-    body = HELP + '<div class="row" style="margin-top:14px;justify-content:flex-end"><button class="primary" data-close>Got it</button></div>';
+    body = helpHtml(ui.helpTab);
   } else if (m.confirm) {
     body = h`<h2 style="margin-bottom:12px">${net ? 'Lock in your orders?' : 'End the turn?'}</h2><p>${esc(m.confirm)}</p>
       <div class="row" style="justify-content:flex-end"><button data-close>Keep planning</button><button class="primary" data-force>${net ? 'Lock in' : 'End turn anyway'}</button></div>`;
@@ -651,7 +653,7 @@ function renderModal() {
     const nextP = game.players.find((p) => p.name === m.pass);
     body = h`<div class="row" style="gap:14px">${nextP ? bossFace(nextP, 96) : ''}<h2>Pass to ${esc(m.pass)}</h2></div><p class="dim">No peeking.</p><div class="row" style="justify-content:flex-end"><button class="primary" data-close>I'm ${esc(m.pass)}</button></div>`;
   }
-  wrap.innerHTML = `<div class="modal">${body}</div>`;
+  wrap.innerHTML = `<div class="modal ${m === 'help' ? 'helpmodal' : ''}">${body}</div>`;
   document.body.appendChild(wrap);
   wrap.querySelectorAll('[data-close]').forEach((b) => (b.onclick = () => { ui.modal = null; wrap.remove(); }));
   wrap.querySelector('[data-force]')?.addEventListener('click', () => { ui.modal = null; ui.confirmIdle = true; wrap.remove(); endTurn(); });
@@ -660,6 +662,7 @@ function renderModal() {
   if (net) bindNetModal(wrap);
   bindMusic(wrap);
   wrap.querySelector('[data-help]')?.addEventListener('click', () => { ui.modal = 'help'; renderModal(); });
+  wrap.querySelectorAll('[data-helptab]').forEach((b) => b.addEventListener('click', () => { ui.helpTab = b.dataset.helptab; renderModal(); }));
 }
 
 const involves = (hit) => hit.fromOwner === ui.me || hit.toOwner === ui.me;
@@ -679,15 +682,6 @@ function renderEndgame() {
     </table>`;
 }
 
-const HELP = h`<h2 style="margin-bottom:10px">How to play</h2><div class="help">
-<p>Everyone plans orders at the same time; then the week resolves in phases: <b>instant</b> (rest, lay low, lean on, study, pay/tip off) → <b>strikes</b> → <b>buy / hand off / fence</b> → <b>hustle</b> → <b>movement</b> → <b>claims</b>. Hires arrive at the end.</p>
-<p><b>Hustle</b> is your main income. Every hustler adds heat to the district; if total heat beats the district's <b>tolerance</b> there's a raid and nobody gets paid. Three raids in five weeks and the district falls, and patrol drones sweep it for 3–5 weeks. Richer districts (◆◆◆◆) pay more but tolerate less.</p>
-<p><b>Claim</b> districts to collect $1/week tax and unlock <b>venues</b>. <b>Lean on</b> a venue until its resistance hits zero; then it pays cash, boosts your crews there, and adds support, which makes the district harder to take.</p>
-<p><b>Study</b> unlocks gear. Without a lab venue in the district, crews can only research up to tech 5. A crew can only use gear at or below its own tech level.</p>
-<p><b>Strikes</b>: roll a pool of dice = force + attack − target armor; 5+ hits. The target hits back with half. Disciplined fighters with empty hands take no return fire. Crews <b>laying low</b> may dodge, but they don't defend the district.</p>
-<p><b>Moving</b>: drag a crew card, or the crew badge on a sector (moves all your crews there), onto a neighbouring sector. On touch screens, press and hold a crew card briefly before dragging.</p>
-<p><b>Hiring</b>: open the <b>Hire</b> tab and drag a crew onto a sector you hold or have crews in; they report there next turn (a <b>+1</b> marks the sector). ✕ turns a crew away and a new one is offered next turn. You get one hire <i>or</i> one turn-away a week.</p>
-<p>You only see rival crews your crews can spot. More crews and sharp-eyed crews spot better.</p></div>`;
 
 boot();
 
