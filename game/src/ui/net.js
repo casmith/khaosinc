@@ -1,9 +1,9 @@
 // Multiplayer client: identity, HTTP API, live event stream.
 // All URLs are relative so the game works behind any hostname or sub-path.
 
-const KEY = 'blacktide-key';
-const NAME = 'blacktide-name';
-const SEATS = 'blacktide-seats';
+const KEY = 'khaos-key';
+const NAME = 'khaos-name';
+const SEATS = 'khaos-seats';
 
 export function playerKey() {
   let k = localStorage.getItem(KEY);
@@ -16,8 +16,8 @@ export function playerKey() {
 
 export const playerName = () => localStorage.getItem(NAME) || '';
 export const setPlayerName = (n) => localStorage.setItem(NAME, String(n).slice(0, 20));
-export const playerFace = () => localStorage.getItem('blacktide-face') || '';
-export const setPlayerFace = (f) => localStorage.setItem('blacktide-face', f);
+export const playerFace = () => localStorage.getItem('khaos-face') || '';
+export const setPlayerFace = (f) => localStorage.setItem('khaos-face', f);
 
 const seats = () => JSON.parse(localStorage.getItem(SEATS) || '{}');
 export const seatFor = (gameId) => seats()[gameId] || null;

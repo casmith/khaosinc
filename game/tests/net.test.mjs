@@ -63,7 +63,7 @@ class Bot {
 test('static files, range requests and private paths', async () => {
   assert.equal((await fetch(`${BASE}/`)).status, 200);
   assert.equal((await fetch(`${BASE}/src/engine/rules.js`)).status, 200);
-  for (const p of ['/server/index.mjs', '/data/blacktide.db', '/src/../server/store.mjs', '/tests/net.test.mjs', '/%2e%2e/README.md']) {
+  for (const p of ['/server/index.mjs', '/data/khaos.db', '/src/../server/store.mjs', '/tests/net.test.mjs', '/%2e%2e/README.md']) {
     assert.equal((await fetch(BASE + p)).status, 404, p);
   }
   const r = await fetch(`${BASE}/src/engine/rng.js`, { headers: { Range: 'bytes=0-9' } });
@@ -145,7 +145,7 @@ test('full multiplayer game flow', async () => {
   await host.call('POST', `/api/games/${host.gameId}/rollback`, { turn: t1 + 1 });
   assert.equal((await c.state()).meta.turn, t1 + 1);
   const exp = await host.call('GET', `/api/games/${host.gameId}/export`);
-  assert.equal(exp.format, 'blacktide-save');
+  assert.equal(exp.format, 'khaos-save');
 
   // import the export as a new game; Bea picks up an open seat in it
   const imp = await host.call('POST', '/api/import', { file: exp, seat: 0 });

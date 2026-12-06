@@ -24,7 +24,7 @@ export async function openGallery(app) {
   const ui = { sel: CREWS.find((c) => own(c.id))?.id || CREWS[0].id, q: '', ownOnly: false, scene: 'preview' };
 
   app.innerHTML = `<div class="gallery">
-    <div class="gal-top"><a href="./" class="dim">← Blacktide</a><h1>Crews</h1><span class="dim" data-count></span></div>
+    <div class="gal-top"><a href="./" class="dim">← Khaos, Inc.</a><h1>Crews</h1><span class="dim" data-count></span></div>
     <div class="gal-stage">
       <div class="gal-head"><img class="portrait crew-face crisp" data-face width="120" height="120" alt=""><div><h2 data-name></h2><div class="dim" data-desc></div><div data-tags></div></div></div>
       <canvas width="${W}" height="${H}"></canvas>

@@ -1,4 +1,4 @@
-# Blacktide
+# Khaos, Inc.
 
 An original turn-based turf-war strategy game for the browser: six bosses, an 8×8 flooded city,
 simultaneous orders. Mechanically it belongs to the same genre as 1996's *Chaos Overlords*
@@ -15,10 +15,10 @@ node server/index.mjs        # http://<this machine>:8731
 ```
 
 Single-player and hotseat games run entirely in the browser (saved in localStorage). The server
-adds multiplayer and stores those games in `data/blacktide.db`. Back that file up to keep your saves.
+adds multiplayer and stores those games in `data/khaos.db` (older installs: `blacktide.db` is renamed on first start). Back that file up to keep your saves.
 
 Settings come from environment variables: `PORT` (8731), `HOST` (0.0.0.0), `DATA_DIR` (./data),
-`MUSIC_DIR` (./music), `BASE_PATH` (serve under a sub-path, e.g. `/blacktide`), `TRUST_PROXY`
+`MUSIC_DIR` (./music), `BASE_PATH` (serve under a sub-path, e.g. `/khaos`), `TRUST_PROXY`
 (set to 1 behind a reverse proxy or Cloudflare Tunnel so rate limits see real client IPs).
 
 ## Multiplayer
@@ -48,13 +48,13 @@ For another device, use the rejoin link in the in-game menu. It works like a pas
 ### Deploying
 
 `Dockerfile` builds a dependency-free image; mount a volume at `/data` and, optionally, your
-music at `/music`. `deploy/k8s/blacktide.yaml` has a namespace, PVC, Deployment and Service. Keep it
+music at `/music`. `deploy/k8s/khaos-inc.yaml` has a namespace, PVC, Deployment and Service. Keep it
 at **one replica** with the `Recreate` strategy, because state lives in SQLite and the live
 connections are in memory. For a Cloudflare Tunnel, route a hostname to the Service; the 20 s
 heartbeat keeps live updates open through Cloudflare.
 
 ```sh
-docker build -t blacktide . && docker run -p 8731:8731 -v blacktide-data:/data -v "$PWD/music:/music:ro" blacktide
+docker build -t khaos-inc . && docker run -p 8731:8731 -v khaos-inc-data:/data -v "$PWD/music:/music:ro" khaos-inc
 ```
 
 Tests: `node --test tests/` (engine rules, hidden-information checks, and an end-to-end

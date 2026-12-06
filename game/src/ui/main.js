@@ -1,3 +1,4 @@
+import './migrate.js';
 import { CREW_BY_ID, GEAR_BY_ID, SCENARIOS, TIME_LIMITS, STAT_LABELS, STATS, BOSS_COLORS, BOSS_FACES, AI_FACES } from '../engine/data.js';
 import {
   newGame, resolveTurn, ORDERS, availableOrders, setOrder, studyOptions, buyOptions, neighbors, districtName,
@@ -20,7 +21,7 @@ const faceImg = (face, size = 22, cls = '') => `<img class="portrait boss-face $
 const bossFace = (p, size = 28) => faceImg(faceOf(p), size);
 
 const app = document.getElementById('app');
-const SAVE_KEY = 'blacktide-save';
+const SAVE_KEY = 'khaos-save';
 // `game` is always the current seat's *view*: local hotseat and multiplayer render the same way.
 let game = null;
 let local = null;   // full engine state in local/hotseat mode
@@ -29,7 +30,7 @@ let screen = 'setup'; // setup | lobby | waiting | paused | game
 let ui = { sel: null, me: 0, modal: null, expanded: {}, tab: 'sector' };
 let setup = { scenario: 'wealth', timeLimit: 52, difficulty: 1, humans: 1, pickFor: 0 };
 // Hotseat bosses (name + portrait for up to four humans), remembered between games.
-const BOSSES_KEY = 'blacktide-bosses';
+const BOSSES_KEY = 'khaos-bosses';
 const bosses = (() => {
   let saved = []; try { saved = JSON.parse(localStorage.getItem(BOSSES_KEY)) || []; } catch {}
   return [0, 1, 2, 3].map((i) => ({ name: saved[i]?.name ?? '', face: BOSS_FACES.includes(saved[i]?.face) ? saved[i].face : BOSS_FACES[i] }));
@@ -62,7 +63,7 @@ function renderSetup() {
   const saved = localStorage.getItem(SAVE_KEY);
   app.innerHTML = h`
   <div class="setup">
-    <div class="hero">${skyline()}<div class="logo">BLACKTIDE</div></div>
+    <div class="hero">${skyline()}<div class="logo">KHAOS, INC.</div></div>
     <div class="tagline">2071. The sea took the lower city and the law went with it. Six bosses want what's left.</div>
     <h3>Scenario</h3>
     <div class="choices">${Object.entries(SCENARIOS).map(([k, s]) => h`
@@ -140,7 +141,7 @@ function render() {
   app.innerHTML = h`
   <div class="game">
     <div class="topbar">
-      <div class="logo">BLACKTIDE</div>
+      <div class="logo">KHAOS, INC.</div>
       <div class="stat"><small>${esc(scn.name)}</small><b>${turnDate(game.turn)}${left !== null ? ` <span class="dim">· ${left} left</span>` : ''}</b></div>
       <div class="stat"><small>Cash</small><b class="${me.cash < 0 ? 'bad' : ''}">$${me.cash}</b></div>
       <div class="stat"><small>Next turn</small><b class="${inc.net >= 0 ? 'good' : 'bad'}">${signed(inc.net)}</b></div>
@@ -836,7 +837,7 @@ function renderLobby() {
     if (!f) return;
     try {
       lobby.importFile = JSON.parse(await f.text());
-      if (lobby.importFile.format !== 'blacktide-save') throw new Error('Not a Blacktide save file');
+      if (!['khaos-save', 'blacktide-save'].includes(lobby.importFile.format)) throw new Error('Not a Khaos, Inc. save file');
       lobby.importSeat = (lobby.importFile.seats || []).find((st) => st.type === 'human')?.seat ?? 0;
     } catch (err) { lobby.importFile = null; lobby.error = err.message; }
     render();

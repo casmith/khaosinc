@@ -1,13 +1,16 @@
 // SQLite persistence (node:sqlite, no dependencies).
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, existsSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const HISTORY_KEEP = 30;
 
 export function openStore(dataDir) {
   mkdirSync(dataDir, { recursive: true });
-  const db = new DatabaseSync(join(dataDir, 'blacktide.db'));
+  // The database was called blacktide.db before the rename; carry it (and its WAL files) over once.
+  const file = join(dataDir, 'khaos.db'), old = join(dataDir, 'blacktide.db');
+  if (!existsSync(file) && existsSync(old)) for (const ext of ['', '-wal', '-shm']) if (existsSync(old + ext)) renameSync(old + ext, file + ext);
+  const db = new DatabaseSync(file);
   db.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;

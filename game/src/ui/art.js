@@ -1,4 +1,4 @@
-// Procedural artwork for Blacktide: all SVG, generated from seeds, no external assets.
+// Procedural artwork for Khaos, Inc.: all SVG, generated from seeds, no external assets.
 
 // Small deterministic hash -> PRNG so the same id always draws the same picture.
 export function hashStr(s) {

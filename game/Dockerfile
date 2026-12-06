@@ -1,4 +1,4 @@
-# Blacktide game server. No npm dependencies: node:sqlite needs Node 22.13+.
+# Khaos, Inc. game server. No npm dependencies: node:sqlite needs Node 22.13+.
 FROM node:24-alpine
 WORKDIR /app
 COPY package.json index.html ./

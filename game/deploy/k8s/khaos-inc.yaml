@@ -2,13 +2,13 @@
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: blacktide
+  name: khaos-inc
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: blacktide-data
-  namespace: blacktide
+  name: khaos-inc-data
+  namespace: khaos-inc
 spec:
   accessModes: [ReadWriteOnce]
   resources:
@@ -18,17 +18,17 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: blacktide
-  namespace: blacktide
+  name: khaos-inc
+  namespace: khaos-inc
 spec:
   replicas: 1
   strategy:
     type: Recreate          # never two pods on one SQLite file
   selector:
-    matchLabels: { app: blacktide }
+    matchLabels: { app: khaos-inc }
   template:
     metadata:
-      labels: { app: blacktide }
+      labels: { app: khaos-inc }
     spec:
       securityContext:
         runAsUser: 1000
@@ -36,14 +36,14 @@ spec:
         fsGroup: 1000
       terminationGracePeriodSeconds: 15
       containers:
-        - name: blacktide
-          image: blacktide:latest       # push to your registry and change this
+        - name: khaos-inc
+          image: khaos-inc:latest       # push to your registry and change this
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8731
           env:
             - { name: TRUST_PROXY, value: "true" }   # behind cloudflared / ingress
-            # - { name: BASE_PATH, value: "/blacktide" }
+            # - { name: BASE_PATH, value: "/khaos" }
           readinessProbe:
             httpGet: { path: /healthz, port: 8731 }
           livenessProbe:
@@ -58,19 +58,19 @@ spec:
       volumes:
         - name: data
           persistentVolumeClaim:
-            claimName: blacktide-data
+            claimName: khaos-inc-data
         - name: music                    # swap for an NFS share or PVC holding your MP3s + playlist.json
           emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: blacktide
-  namespace: blacktide
+  name: khaos-inc
+  namespace: khaos-inc
 spec:
-  selector: { app: blacktide }
+  selector: { app: khaos-inc }
   ports:
     - port: 80
       targetPort: 8731
-# Cloudflare Tunnel: point an ingress rule at http://blacktide.blacktide.svc.cluster.local:80.
+# Cloudflare Tunnel: point an ingress rule at http://khaos-inc.khaos-inc.svc.cluster.local:80.
 # The server sends an SSE heartbeat every 20 s, well inside Cloudflare's 100 s idle limit.

@@ -1,4 +1,4 @@
-// Blacktide server: static files + multiplayer API. No dependencies.
+// Khaos, Inc. server: static files + multiplayer API. No dependencies.
 //   node server/index.mjs
 // Env: PORT (8731), HOST (0.0.0.0), DATA_DIR (./data), MUSIC_DIR (./music), BASE_PATH (''), TRUST_PROXY (0)
 import { createServer } from 'node:http';
@@ -170,7 +170,7 @@ async function api(req, res, url) {
   if (method === 'GET' && action === '/export') {
     room.requireHost(tok);
     const body = JSON.stringify(room.exportGame());
-    res.writeHead(200, { 'Content-Type': MIME['.json'], 'Content-Disposition': `attachment; filename="blacktide-${room.row.code}-t${room.game?.turn ?? 0}.json"` });
+    res.writeHead(200, { 'Content-Type': MIME['.json'], 'Content-Disposition': `attachment; filename="khaos-inc-${room.row.code}-t${room.game?.turn ?? 0}.json"` });
     return res.end(body);
   }
 
@@ -233,7 +233,7 @@ setInterval(() => {
   for (const room of rooms.rooms.values()) for (const l of room.listeners) l.res.write(': ping\n\n');
 }, 20000).unref();
 
-server.listen(PORT, HOST, () => log(`Blacktide listening on http://${HOST}:${PORT}${BASE_PATH}/  data=${DATA_DIR}  music=${existsSync(MUSIC_DIR) ? MUSIC_DIR : '(none)'}`));
+server.listen(PORT, HOST, () => log(`Khaos, Inc. listening on http://${HOST}:${PORT}${BASE_PATH}/  data=${DATA_DIR}  music=${existsSync(MUSIC_DIR) ? MUSIC_DIR : '(none)'}`));
 
 function shutdown(sig) {
   log(`${sig}: shutting down`);

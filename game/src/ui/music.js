@@ -2,7 +2,7 @@
 // Settings persist in localStorage. Browsers block audio until the first user gesture,
 // so start() is called from a click handler (e.g. "Take the city").
 
-const KEY = 'blacktide-music';
+const KEY = 'khaos-music';
 const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
 
 export const music = {

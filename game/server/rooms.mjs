@@ -100,7 +100,8 @@ export class Rooms {
 
   // Recreate a game from an exported save. The importer takes `seat`; other human seats open up.
   import(file, opts, keyHash) {
-    if (file?.format !== 'blacktide-save' || !file.game?.players?.length) throw bad('Not a Blacktide save file');
+    // 'blacktide-save' is the format name from before the rename; those exports still import.
+    if (!['khaos-save', 'blacktide-save'].includes(file?.format) || !file.game?.players?.length) throw bad('Not a Khaos, Inc. save file');
     const g = file.game;
     const seat = Number.isInteger(+opts.seat) ? +opts.seat : 0;
     const seats = file.seats || g.players.map((p, i) => ({ seat: i, type: p.human ? 'human' : 'ai', name: p.name }));
@@ -368,7 +369,7 @@ class Room {
   }
 
   exportGame() {
-    return { format: 'blacktide-save', version: this.game?.version ?? 1, name: this.row.name, settings: this.settings,
+    return { format: 'khaos-save', version: this.game?.version ?? 1, name: this.row.name, settings: this.settings,
       seats: this.seats.map((s) => ({ seat: s.seat, type: s.type, name: s.name })), game: this.game };
   }
 

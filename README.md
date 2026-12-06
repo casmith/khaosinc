@@ -1,4 +1,4 @@
-# Redmond Barrens
+# Khaos, Inc.
 
 A browser turf-war strategy game in the spirit of 1996's *Chaos Overlords*, rebuilt from scratch.
 
