@@ -203,7 +203,7 @@ function renderDistrict() {
       const fx = [def.cash && `$${signed(def.cash)}`, def.support && `support ${signed(def.support)}`, def.heat && `tol ${signed(def.heat)}`,
         ...Object.entries(def.mods).map(([k, val]) => `${STAT_LABELS[k]} ${signed(val)}`), def.special === 'lab' && 'lab (tech 10)', def.special === 'college' && 'college (tech 8)', def.special === 'workshop' && 'gear -33%'].filter(Boolean).join(' · ');
       return h`<div class="venue ${v.owned && d.owner === ui.me ? 'owned' : ''}">
-        <div class="vname">${venueIcon(v.type)}<div><div>${esc(def.name)}</div><div class="fx">${esc(fx)}</div></div></div>
+        <div class="vname"><span class="vart">${venueIcon(v.type)}<img src="src/ui/venues/${v.type}.png" alt="" loading="lazy" onerror="this.remove()"></span><div><div>${esc(def.name)}</div><div class="fx">${esc(fx)}</div></div></div>
         <div class="dim" style="text-align:right;min-width:70px">${v.type === 'hq' ? (d.owner === ui.me ? '<span class="good">yours</span>' : '<span class="dim">safehouse</span>') : v.owned && known ? '<span class="good">yours</span>' : `resist ${v.resist}/${def.resist}`}</div>
       </div>`;
     }).join('')}

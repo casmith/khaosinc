@@ -117,6 +117,20 @@ Battle sounds are set per crew in `src/ui/crew-sounds.js`. Each event (windup, a
 fall) is a built-in synth effect name or an audio file under `src/ui/sounds/`; crews fall back to the
 defaults for their attack type.
 
+## Venue art
+
+Each venue has a 152×96 pixel scene in `src/ui/venues/<id>.png`, shown in the district panel (the
+SVG icon stands in for any venue without one). They come from the same local ComfyUI setup as the
+battle sprites, as plain text-to-image scenes:
+
+```sh
+node tools/venues/make-venues.mjs design [id...]    # 4 candidates per venue (all venues if none given)
+node tools/venues/make-venues.mjs sheet             # tools/venues/raw/candidates.png, one row per venue
+node tools/venues/make-venues.mjs pack <id> [pick]  # pixelate candidate 0-3 into src/ui/venues/
+```
+
+Scene descriptions live in `VENUES` at the top of the script; seeds and picks in `tools/venues/picks.json`.
+
 ## Layout
 
 ```

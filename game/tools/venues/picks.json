@@ -1,0 +1,90 @@
+{
+  "aquarium": {
+    "seed": 376377604,
+    "pick": 3
+  },
+  "arena": {
+    "seed": 784792042,
+    "pick": 3
+  },
+  "boxing": {
+    "seed": 787185108,
+    "pick": 2
+  },
+  "broadcast": {
+    "seed": 575278866,
+    "pick": 2
+  },
+  "casino": {
+    "seed": 381159376,
+    "pick": 2
+  },
+  "clinic": {
+    "seed": 124754063,
+    "pick": 0
+  },
+  "college": {
+    "seed": 151616296,
+    "pick": 2
+  },
+  "dive": {
+    "seed": 299373193,
+    "pick": 1
+  },
+  "exchange": {
+    "seed": 671775914,
+    "pick": 3
+  },
+  "gardens": {
+    "seed": 11493807,
+    "pick": 3
+  },
+  "hq": {
+    "seed": 203464960,
+    "pick": 3
+  },
+  "incinerator": {
+    "seed": 363044893,
+    "pick": 2
+  },
+  "infirmary": {
+    "seed": 249524994,
+    "pick": 1
+  },
+  "lab": {
+    "seed": 448930306,
+    "pick": 2
+  },
+  "lot": {
+    "seed": 145359046,
+    "pick": 0
+  },
+  "offices": {
+    "seed": 566342812,
+    "pick": 1
+  },
+  "pier": {
+    "seed": 974536727,
+    "pick": 2
+  },
+  "shrine": {
+    "seed": 327882684,
+    "pick": 2
+  },
+  "smuggler": {
+    "seed": 661906871,
+    "pick": 1
+  },
+  "tenements": {
+    "seed": 61461074,
+    "pick": 3
+  },
+  "towers": {
+    "seed": 110964465,
+    "pick": 2
+  },
+  "workshop": {
+    "seed": 701404354,
+    "pick": 1
+  }
+}

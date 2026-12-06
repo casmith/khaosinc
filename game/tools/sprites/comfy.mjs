@@ -51,3 +51,17 @@ export function workflow({ prompt, negative, pose, ref, seed, batch = 1, steps =
   }
   return w;
 }
+
+// Plain txt2img scene: SDXL + pixel-art LoRA, no pose control. Used for venue art.
+export function sceneWorkflow({ prompt, negative, seed, batch = 1, steps = 30, cfg = 6.5, lora = 0.8, width = 1216, height = 768, prefix = 'scene' }) {
+  return {
+    1: { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: 'sd_xl_base_1.0.safetensors' } },
+    2: { class_type: 'LoraLoader', inputs: { model: ['1', 0], clip: ['1', 1], lora_name: 'pixel-art-xl.safetensors', strength_model: lora, strength_clip: lora } },
+    3: { class_type: 'CLIPTextEncode', inputs: { clip: ['2', 1], text: prompt } },
+    4: { class_type: 'CLIPTextEncode', inputs: { clip: ['2', 1], text: negative } },
+    8: { class_type: 'EmptyLatentImage', inputs: { width, height, batch_size: batch } },
+    9: { class_type: 'KSampler', inputs: { model: ['2', 0], seed, steps, cfg, sampler_name: 'dpmpp_2m', scheduler: 'karras', positive: ['3', 0], negative: ['4', 0], latent_image: ['8', 0], denoise: 1 } },
+    10: { class_type: 'VAEDecode', inputs: { samples: ['9', 0], vae: ['1', 2] } },
+    11: { class_type: 'SaveImage', inputs: { images: ['10', 0], filename_prefix: prefix } },
+  };
+}
