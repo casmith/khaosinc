@@ -338,7 +338,9 @@ function nameOf(f, players) {
 }
 
 // Plays the fights one after another in a modal. Resolves when the player closes it.
-export async function watchFights(recs, { me = null, players, districtName = (d) => `District ${d}` }) {
+// Plays each street fight in turn, the way the turn resolves: one contested sector at a time, the
+// player clicks on once it has played out (or early, to cut it short). Resolves when they're done.
+export async function watchFights(recs, { me = null, players, districtName = (d) => `District ${d}`, doneLabel = 'Done' }) {
   const bg = document.createElement('div');
   bg.className = 'battle-bg';
   bg.innerHTML = `<div class="battle">
@@ -346,42 +348,48 @@ export async function watchFights(recs, { me = null, players, districtName = (d)
     <canvas width="${W}" height="${H}"></canvas>
     <div class="battle-roster"><div data-left></div><div data-right></div></div>
     <div class="row battle-foot"><span class="dim" data-result></span>
-      <button data-replay>Replay</button><button data-skip>Skip</button><button class="primary" data-cancel>Cancel</button></div>
+      <button data-all hidden>Skip all</button><button class="primary" data-next></button></div>
   </div>`;
   document.body.appendChild(bg);
   const $ = (q) => bg.querySelector(q);
-  let idx = 0, autoNext = 0, finish;
+  let idx = 0, finish;
   const done = new Promise((res) => (finish = res));
+  const last = () => idx >= recs.length - 1;
+  const nextLabel = () => (last() ? doneLabel : 'Next sector') + ' ▸';
   const stage = await createStage($('canvas'), {
     players,
     onEnd(model) {
       const dead = [...model.fighters.values()].filter((f) => f.dies);
       $('[data-result]').innerHTML = dead.length ? `Wiped out: ${dead.map((f) => nameOf(f, players)).join(', ')}` : 'Everyone walked away.';
-      if (idx < recs.length - 1) autoNext = setTimeout(() => load(++idx), 1600);
+      $('[data-next]').textContent = nextLabel();
+      $('[data-next]').focus();
     },
   });
   async function load(i) {
     const rec = recs[i];
-    clearTimeout(autoNext);
     $('[data-result]').textContent = '';
     await stage.load(rec, me);
     $('[data-title]').textContent = `Street fight: ${districtName(rec.d)}`;
-    $('[data-count]').textContent = recs.length > 1 ? `${i + 1} / ${recs.length}` : '';
+    $('[data-count]').textContent = recs.length > 1 ? `Sector ${i + 1} of ${recs.length}` : '';
     const fs = [...stage.model.fighters.values()];
     $('[data-left]').innerHTML = fs.filter((f) => f.side === 0).map((f) => nameOf(f, players)).join('<br>');
     $('[data-right]').innerHTML = fs.filter((f) => f.side === 1).map((f) => nameOf(f, players)).join('<br>');
-    $('[data-skip]').textContent = i < recs.length - 1 ? 'Next fight' : 'Skip';
+    $('[data-next]').textContent = last() ? 'Skip ▸' : 'Skip to next ▸';
+    $('[data-all]').hidden = last();
   }
   function close() {
-    stage.stop(); clearTimeout(autoNext);
-    document.removeEventListener('keydown', onKey);
+    stage.stop();
+    document.removeEventListener('keydown', onKey, true);
     bg.remove(); finish();
   }
-  const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
-  document.addEventListener('keydown', onKey);
-  $('[data-cancel]').onclick = close;
-  $('[data-replay]').onclick = () => { clearTimeout(autoNext); $('[data-result]').textContent = ''; stage.restart(); };
-  $('[data-skip]').onclick = () => (idx < recs.length - 1 ? load(++idx) : close());
+  const next = () => (last() ? close() : load(++idx));
+  const onKey = (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); next(); }
+  };
+  document.addEventListener('keydown', onKey, true);
+  $('[data-next]').onclick = next;
+  $('[data-all]').onclick = close;
   await load(0);
   return done;
 }

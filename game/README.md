@@ -108,7 +108,7 @@ node tools/sprites/make-sprites.mjs pack <id>           # key, downscale, palett
 
 Descriptions and attack types live in `tools/sprites/crews.mjs`; picks and seeds in `picks.json`.
 
-The turn report's **Watch** buttons replay street fights in `src/ui/battle.js`: your crews on the left, the opposition mirrored on the right, a strike and its return fire played together. Damage is simultaneous, so crews knocked to zero fight on and fall when the fight ends. Open `/#battle-demo` to see a sample fight.
+When a turn resolves, each sector you fought in plays out in turn in `src/ui/battle.js` (click **Next sector**, or Enter, to move on; Esc skips the rest), then the turn summary opens: your crews on the left, the opposition mirrored on the right, a strike and its return fire played together. Damage is simultaneous, so crews knocked to zero fight on and fall when the fight ends. Open `/#battle-demo` to see a sample fight.
 
 `/#crews` is the crew gallery: every crew's portrait, sprite frames and sounds, with a stage that
 previews its attack and defence against an identical twin (also dodge, no damage, wiped out).

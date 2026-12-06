@@ -482,9 +482,22 @@ function endTurn() {
   resolveTurn(local);
   localStorage.setItem(SAVE_KEY, JSON.stringify(local));
   showLocal(firstLocalHuman());
+  render();
+  showTurnResults();
+}
+
+// As in the original: every contested sector's fight plays out in turn, then the week's summary.
+async function showTurnResults() {
+  const fights = game.combats.filter((r) => r.hits.some((x) => involves(x)));
+  if (fights.length) {
+    ui.watching = true;
+    await watchFights(fights, { me: ui.me, players: game.players, districtName, doneLabel: 'Turn summary' });
+    ui.watching = false;
+    if (!game) return;
+  }
   ui.modal = 'report';
   playTurnSounds();
-  render();
+  renderModal();
 }
 
 function playTurnSounds() {
@@ -546,8 +559,8 @@ function renderModal() {
     const fights = game.combats.filter((r) => r.hits.some((x) => involves(x)));
     body = h`<h2 style="margin-bottom:12px">${game.over ? 'Final report' : `Week ${turnDate(game.turn)}`}</h2>
       ${game.over ? renderEndgame() : ''}
-      ${evs.map((e) => `<div class="event ${e.kind}">${esc(e.text)}</div>`).join('') || '<div class="dim">A quiet week.</div>'}
-      ${fights.length ? h`<div class="row" style="margin-top:14px;justify-content:space-between"><h3 style="margin:0">Street fights</h3><button class="small" data-watch="0">▶ Watch${fights.length > 1 ? ' all' : ''}</button></div>${fights.map(renderFight).join('')}` : ''}
+      ${evs.map((e) => `<div class="event ${e.kind}">${esc(e.text)}</div>`).join('') || (fights.length ? '' : '<div class="dim">A quiet week.</div>')}
+      ${fights.length ? h`<h3 style="margin:14px 0 0">Street fights</h3>${fights.map(renderFight).join('')}` : ''}
       <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="primary" data-close>Continue</button></div>`;
     if (!evs.length && !fights.length && !game.over) { ui.modal = null; return; }
   } else if (m === 'menu' && net) {
@@ -576,19 +589,14 @@ function renderModal() {
   if (net) bindNetModal(wrap);
   bindMusic(wrap);
   wrap.querySelector('[data-help]')?.addEventListener('click', () => { ui.modal = 'help'; renderModal(); });
-  wrap.querySelectorAll('[data-watch]').forEach((b) => b.addEventListener('click', () => {
-    const fights = game.combats.filter((r) => r.hits.some((x) => involves(x)));
-    const one = b.dataset.one !== undefined;
-    watchFights(one ? [fights[+b.dataset.watch]] : fights, { me: ui.me, players: game.players, districtName });
-  }));
 }
 
 const involves = (hit) => hit.fromOwner === ui.me || hit.toOwner === ui.me;
 function crewName(type, owner) {
   return type ? `<span style="color:${game.players[owner].color}">${esc(CREW_BY_ID[type].name)}</span>` : '<span class="dim">(unknown)</span>';
 }
-function renderFight(r, i) {
-  return h`<div class="dim row" style="margin-top:6px;justify-content:space-between">${districtName(r.d)}<button class="small" data-watch="${i}" data-one>Watch</button></div>${r.hits.map((x) => h`
+function renderFight(r) {
+  return h`<div class="dim" style="margin-top:6px">${districtName(r.d)}</div>${r.hits.map((x) => h`
     <div class="hit"><div>${crewName(x.fromType, x.fromOwner)}</div><div>${x.evaded ? 'missed (hidden)' : `${x.retaliation ? '↩' : '→'} ${x.dmg} dmg`}</div><div>${crewName(x.toType, x.toOwner)}</div></div>`).join('')}`;
 }
 
@@ -912,6 +920,7 @@ async function doRefreshNet() {
   const st = await net.session.state();
   const prevTurn = game?.turn;
   const prevStatus = net.meta?.status;
+  let results = false;
   net.meta = st.meta;
   net.chat = st.chat;
   ui.me = st.meta.me;
@@ -931,15 +940,16 @@ async function doRefreshNet() {
     if (ui.sel === null || ui.sel === undefined || prevStatus !== status) ui.sel = game.players[ui.me].home;
     net.sentDraft = JSON.stringify(collectOrders(game, ui.me));
     if (prevTurn && game.turn !== prevTurn) {
-      if (game.turn > prevTurn) { ui.modal = 'report'; playTurnSounds(); }
+      if (game.turn > prevTurn) { ui.modal = null; results = true; }
       else toast(`The host rolled the game back to ${turnDate(game.turn)}.`);
-    } else if (game.over && prevStatus && prevStatus !== 'over') ui.modal = 'report';
+    } else if (game.over && prevStatus && prevStatus !== 'over' && !ui.watching) ui.modal = 'report';
   }
   // Paused games close the stream; reconnect once the game is live again.
   if (status !== 'paused' && !net.session.es) net.session.connect();
   clearInterval(net.pausePoll);
   if (status === 'paused') net.pausePoll = setInterval(() => { if (screen === 'paused' && net) refreshNet().catch(() => {}); }, 5000);
   render();
+  if (results && !ui.watching) showTurnResults();
 }
 
 function leaveToLobby() {
