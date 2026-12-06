@@ -26,7 +26,7 @@ export async function openGallery(app) {
   app.innerHTML = `<div class="gallery">
     <div class="gal-top"><a href="./" class="dim">← Blacktide</a><h1>Crews</h1><span class="dim" data-count></span></div>
     <div class="gal-stage">
-      <div class="gal-head"><img class="portrait crew-face crisp" data-face width="80" height="80" alt=""><div><h2 data-name></h2><div class="dim" data-desc></div><div data-tags></div></div></div>
+      <div class="gal-head"><img class="portrait crew-face crisp" data-face width="120" height="120" alt=""><div><h2 data-name></h2><div class="dim" data-desc></div><div data-tags></div></div></div>
       <canvas width="${W}" height="${H}"></canvas>
       <div class="row gal-scenes">${Object.entries(SCENES).map(([k, s]) => `<button data-scene="${k}" class="${k === 'preview' ? 'primary' : ''}">${s.label}</button>`).join('')}<button data-replay>Replay</button></div>
       <div class="gal-detail"><div><h3>Frames</h3><div class="gal-frames" data-frames></div></div><div><h3>Sounds</h3><div class="gal-sounds" data-sounds></div>
@@ -47,7 +47,7 @@ export async function openGallery(app) {
     $('[data-count]').textContent = `${CREWS.filter((c) => own(c.id)).length} of ${CREWS.length} crews have their own sprite`;
     $('[data-grid]').innerHTML = list.map((c) => `<button class="gal-card ${c.id === ui.sel ? 'sel' : ''}" data-id="${c.id}">
       <div class="gal-idle" style="${idleStyle(c.id, 96)}"></div>
-      <img class="portrait crew-face" src="src/ui/portraits/${c.id}.png" width="40" height="40" alt="" loading="lazy">
+      <img class="portrait crew-face crisp" src="src/ui/portraits/${c.id}.png" width="60" height="60" alt="" loading="lazy">
       <b>${esc(c.name)}</b><span class="gal-tag ${own(c.id) ? '' : 'ph'}">${own(c.id) ? sheetInfo(c.id).attack : 'placeholder'}</span></button>`).join('') || '<div class="dim">No crews match.</div>';
   }
 

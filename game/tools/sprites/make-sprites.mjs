@@ -1,7 +1,7 @@
 // Battle sprite pipeline (needs ComfyUI on COMFY, default http://127.0.0.1:8188).
 //   node tools/sprites/make-sprites.mjs design <id...>        4 candidate designs per crew (raw/<id>/design-N.png)
 //   node tools/sprites/make-sprites.mjs frames <id> [pick]    idle/attack/hit frames from the chosen design
-//   node tools/sprites/make-sprites.mjs pack <id...>          post-process frames into src/ui/sprites/<id>.png (and the portrait)
+//   node tools/sprites/make-sprites.mjs pack <id...>          post-process frames into src/ui/sprites/<id>.png
 //   node tools/sprites/make-sprites.mjs portrait <id...>      80×80 head-and-shoulders portrait from the idle frame
 // Picks and seeds are recorded in picks.json so sheets can be regenerated.
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
@@ -182,7 +182,7 @@ function portrait(id) {
 }
 
 const [cmd, ...args] = process.argv.slice(2);
-if (cmd === 'pack') args.forEach((id) => { pack(id); if (id !== 'generic') portrait(id); });
+if (cmd === 'pack') args.forEach(pack);   // crew portraits now come from tools/crew-portraits/; `portrait` still makes the old sprite crop
 else if (cmd === 'portrait') args.forEach(portrait);
 else {
   if (!(await alive())) { console.error('ComfyUI is not reachable; start it first'); process.exit(1); }

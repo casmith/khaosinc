@@ -11,8 +11,8 @@ import { cityMap, gearIcon, venueIcon, skyline, sfx, toggleSound, soundOn, DRONE
 import { watchFights, demoFight } from './battle.js';
 import { music, start as startMusic, next as nextTrack, prev as prevTrack, setEnabled as setMusic, setVolume, trackLabel } from './music.js';
 
-// Crew portraits are 80×80 pixel art from tools/make-portraits.mjs; integer sizes keep them crisp.
-const crewFace = (type, size = 40) => `<img class="portrait crew-face ${size % 80 === 0 ? 'crisp' : ''}" src="src/ui/portraits/${type}.png" width="${size}" height="${size}" alt="${esc(CREW_BY_ID[type]?.name || '')}" loading="lazy" onerror="this.style.visibility='hidden'">`;
+// Crew portraits are 120×120 pixel art from tools/crew-portraits/make-crew-portraits.mjs; 60 and 120 keep them crisp.
+const crewFace = (type, size = 60) => `<img class="portrait crew-face ${size % 60 === 0 ? 'crisp' : ''}" src="src/ui/portraits/${type}.png" width="${size}" height="${size}" alt="${esc(CREW_BY_ID[type]?.name || '')}" loading="lazy" onerror="this.style.visibility='hidden'">`;
 // Boss portraits are 128×128 pixel art from tools/bosses/make-bosses.mjs. Saves from before portraits
 // existed have no face: humans get the player portraits in seat order, AI bosses the robots.
 const faceOf = (p) => p.face || (p.human ? BOSS_FACES[p.id % BOSS_FACES.length] : AI_FACES[p.id % AI_FACES.length]);
@@ -166,7 +166,7 @@ function render() {
 function bossBar() {
   return game.players.map((p) => h`
         <div class="boss ${p.id === ui.me ? 'me' : ''} ${p.alive ? '' : 'dead'}" style="color:${p.color}" title="Rank ${p.rank}${net ? seatTitle(p.id) : ''}">
-          ${bossFace(p)}<span style="color:var(--text)">${esc(p.name)}</span><span class="rank">#${p.rank}</span>${net ? seatLight(p.id) : ''}
+          ${bossFace(p, 56)}<span class="bname">${esc(p.name)}</span><span class="rank">#${p.rank}</span>${net ? seatLight(p.id) : ''}
         </div>`).join('');
 }
 
@@ -331,7 +331,7 @@ function renderTarget(c) {
 function renderFoe(c) {
   const def = CREW_BY_ID[c.type];
   const p = game.players[c.owner];
-  return h`<div class="crew foe"><div class="crewtop">${crewFace(c.type, 36)}<div class="crewmain">
+  return h`<div class="crew foe"><div class="crewtop">${crewFace(c.type, 60)}<div class="crewmain">
     <div class="head"><b>${esc(def.name)}</b><span style="color:${p.color}">${esc(p.name)}</span></div>
     <div class="force ${c.force < 6 ? 'hurt' : ''}">${Array.from({ length: 10 }, (_, i) => `<i class="${i < c.force ? 'on' : ''}"></i>`).join('')}</div>
     <div class="gear">${['weapon', 'armor', 'gadget'].map((slot) => `<span class="${c.gear[slot] ? 'has' : ''}">${c.gear[slot] ? esc(GEAR_BY_ID[c.gear[slot]].name) : '—'}</span>`).join('')}</div>
@@ -412,8 +412,8 @@ function dragStart(p, x, y) {
   const targets = new Set(hiring ? game.districts.map((d) => d.id).filter((d) => canHireInto(game, ui.me, d)) : neighbors(from));
   const ghost = document.createElement('div');
   ghost.className = 'drag-ghost';
-  ghost.innerHTML = hiring ? crewFace(game.players[ui.me].hirePool[p.slot], 40)
-    : `${crewFace(p.crews[0].type, 40)}${p.crews.length > 1 ? `<span class="badge mine">${p.crews.length}</span>` : ''}`;
+  ghost.innerHTML = hiring ? crewFace(game.players[ui.me].hirePool[p.slot], 60)
+    : `${crewFace(p.crews[0].type, 60)}${p.crews.length > 1 ? `<span class="badge mine">${p.crews.length}</span>` : ''}`;
   document.body.appendChild(ghost);
   drag.active = { ...p, from, targets, ghost, over: null };
   document.body.classList.add('dragging');
@@ -424,7 +424,7 @@ function dragStart(p, x, y) {
 
 function dragMove(x, y) {
   const a = drag.active;
-  a.ghost.style.transform = `translate(${x - 20}px, ${y - 20}px)`;
+  a.ghost.style.transform = `translate(${x - 30}px, ${y - 30}px)`;
   const el = document.elementFromPoint(x, y)?.closest('[data-d]');
   const over = el && a.targets.has(+el.dataset.d) ? +el.dataset.d : null;
   if (over !== a.over) {
