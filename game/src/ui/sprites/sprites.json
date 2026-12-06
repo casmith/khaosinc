@@ -109,6 +109,16 @@
    "hit-2"
   ]
  },
+ "deathrock-moshers": {
+  "attack": "fist",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "fist-1",
+   "fist-2",
+   "hit-2"
+  ]
+ },
  "desert-wars-veterans": {
   "attack": "gun",
   "frame": 128,
@@ -116,6 +126,26 @@
    "idle",
    "gun-1",
    "gun-2",
+   "hit-2"
+  ]
+ },
+ "dog-totem-adepts": {
+  "attack": "fist",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "fist-1",
+   "fist-2",
+   "hit-2"
+  ]
+ },
+ "drek-artists": {
+  "attack": "melee",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "melee-1",
+   "melee-2",
    "hit-2"
   ]
  },
@@ -259,6 +289,36 @@
    "hit-2"
   ]
  },
+ "monowhip-mistresses": {
+  "attack": "melee",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "melee-1",
+   "melee-2",
+   "hit-2"
+  ]
+ },
+ "mundane-purists": {
+  "attack": "gun",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "gun-1",
+   "gun-2",
+   "hit-2"
+  ]
+ },
+ "ork-hammerfist-clan": {
+  "attack": "fist",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "fist-1",
+   "fist-2",
+   "hit-2"
+  ]
+ },
  "otaku": {
   "attack": "melee",
   "frame": 128,
@@ -360,6 +420,16 @@
   ]
  },
  "road-trolls": {
+  "attack": "melee",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "melee-1",
+   "melee-2",
+   "hit-2"
+  ]
+ },
+ "rusted-stilettos": {
   "attack": "melee",
   "frame": 128,
   "frames": [
@@ -499,6 +569,26 @@
    "hit-2"
   ]
  },
+ "t-bird-gunrunners": {
+  "attack": "gun",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "gun-1",
+   "gun-2",
+   "hit-2"
+  ]
+ },
+ "the-spikes": {
+  "attack": "gun",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "gun-1",
+   "gun-2",
+   "hit-2"
+  ]
+ },
  "thermal-ghosts": {
   "attack": "melee",
   "frame": 128,
@@ -506,6 +596,16 @@
    "idle",
    "melee-1",
    "melee-2",
+   "hit-2"
+  ]
+ },
+ "theurgist-nuns": {
+  "attack": "magic",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "magic-1",
+   "magic-2",
    "hit-2"
   ]
  },

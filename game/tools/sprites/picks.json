@@ -263,6 +263,46 @@
     "seed": 32767268,
     "pick": 2
   },
+  "dog-totem-adepts": {
+    "seed": 714342973,
+    "pick": 2
+  },
+  "monowhip-mistresses": {
+    "seed": 392324381,
+    "pick": 2
+  },
+  "ork-hammerfist-clan": {
+    "seed": 72974755,
+    "pick": 3
+  },
+  "the-spikes": {
+    "seed": 264063044,
+    "pick": 1
+  },
+  "deathrock-moshers": {
+    "seed": 978007360,
+    "pick": 0
+  },
+  "rusted-stilettos": {
+    "seed": 625837132,
+    "pick": 1
+  },
+  "mundane-purists": {
+    "seed": 261528902,
+    "pick": 3
+  },
+  "theurgist-nuns": {
+    "seed": 99502693,
+    "pick": 0
+  },
+  "drek-artists": {
+    "seed": 987587842,
+    "pick": 3
+  },
+  "t-bird-gunrunners": {
+    "seed": 533095997,
+    "pick": 2
+  },
   "extracted-eggheads": {
     "seed": 324940730
   },
@@ -280,36 +320,6 @@
   },
   "salamander-burn-team": {
     "seed": 761829621
-  },
-  "dog-totem-adepts": {
-    "seed": 714342973
-  },
-  "monowhip-mistresses": {
-    "seed": 392324381
-  },
-  "ork-hammerfist-clan": {
-    "seed": 72974755
-  },
-  "the-spikes": {
-    "seed": 264063044
-  },
-  "deathrock-moshers": {
-    "seed": 978007360
-  },
-  "rusted-stilettos": {
-    "seed": 625837132
-  },
-  "mundane-purists": {
-    "seed": 261528902
-  },
-  "theurgist-nuns": {
-    "seed": 99502693
-  },
-  "drek-artists": {
-    "seed": 987587842
-  },
-  "t-bird-gunrunners": {
-    "seed": 533095997
   },
   "ascetic-adepts": {
     "seed": 874983423
