@@ -136,7 +136,7 @@ function planHires(game, pl, diff) {
     .sort((a, b) => crewValue(b.def) / (b.def.cost + 3) - crewValue(a.def) / (a.def.cost + 3));
   let hires = 0;
   for (const { slot, def } of ranked) {
-    if (hires >= 1 + Math.floor(diff / 2)) break;
+    if (hires >= 1) break;   // one hire-pool decision a turn
     if (def.cost > budget || (def.upkeep > 0 && inc.net - def.upkeep < -2 && pl.cash < 60)) continue;
     hire(game, p, slot, spots[hires % spots.length].id);
     budget -= def.cost;

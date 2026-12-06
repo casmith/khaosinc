@@ -218,7 +218,7 @@ a.button:hover { border-color: var(--accent); }
 .card .hireface { display: flex; justify-content: center; }
 .card[data-hire-drag] { cursor: grab; user-select: none; -webkit-user-select: none; }
 .card[data-hire-drag]:hover { border-color: var(--accent); }
-.card.fired { opacity: .5; }
+.card.fired, .card.used { opacity: .5; }
 .hirepanel .hirecards { gap: 10px; }
 .hirepanel .card { padding: 12px; font-size: 13px; }
 .hirepanel .card b.hirename { font-size: 15px; }

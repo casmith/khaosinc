@@ -2,7 +2,7 @@ import { CREW_BY_ID, GEAR_BY_ID, SCENARIOS, TIME_LIMITS, STAT_LABELS, STATS, BOS
 import {
   newGame, resolveTurn, ORDERS, availableOrders, setOrder, studyOptions, buyOptions, neighbors, districtName,
   crewsIn, canSee, effective, combatRating, districtSupport, districtTolerance, venueDef, techCap, projectedIncome,
-  hire, cancelHire, canHireInto, gearPrice, studyCost, score, turnDate, TUNING, coords,
+  hire, cancelHire, turnAway, canHireInto, gearPrice, studyCost, score, turnDate, TUNING, coords,
 } from '../engine/rules.js';
 import { planAI } from '../engine/ai.js';
 import { viewFor, collectOrders, applyOrders } from '../engine/view.js';
@@ -300,13 +300,13 @@ function renderTabs() {
   const me = game.players[ui.me], n = me.hires.length;
   return h`<div class="tabs">
     <button data-tab="sector" class="${ui.tab === 'sector' ? 'on' : ''}">${ui.sel !== null ? `Sector ${districtName(ui.sel)}` : 'Sector'}</button>
-    <button data-tab="hire" class="${ui.tab === 'hire' ? 'on' : ''}">Hire${n ? ` <span class="good">(${n} hiring)</span>` : ''}</button>
+    <button data-tab="hire" class="${ui.tab === 'hire' ? 'on' : ''}">Hire${n ? ' <span class="good">(hiring 1)</span>' : me.fires.length ? ' <span class="dim">(turning 1 away)</span>' : ''}</button>
   </div>`;
 }
 
 // The hire pool: three crews. Drag a card onto a sector you hold or have crews in; it reports there
-// next turn. ✕ turns a crew away so a new one is offered next turn (hiring and turning away the same
-// slot are mutually exclusive, as in the original).
+// next turn. ✕ turns a crew away so a new one is offered next turn. As in the original, that's one
+// decision a week: hire one crew or turn one away, not both. Cancel or Undo to change your mind.
 function renderHire() {
   const me = game.players[ui.me];
   const canHere = ui.sel !== null && canHireInto(game, ui.me, ui.sel);
@@ -314,15 +314,16 @@ function renderHire() {
   <div class="panel hirepanel">
     <div class="row" style="justify-content:space-between;margin-bottom:10px">
       <h3 style="margin:0">For hire</h3>
-      <span class="dim" style="font-size:12px">Drag a crew onto a sector you hold or have crews in. They report there next turn.</span>
+      <span class="dim" style="font-size:12px">Drag a crew onto a sector you hold or have crews in. One hire or turn-away a week.</span>
     </div>
     <div class="hirecards">${me.hirePool.map((id, slot) => {
       const def = CREW_BY_ID[id];
       const picked = me.hires.find((x) => x.slot === slot);
       const fired = me.fires.includes(slot);
       const afford = def.cost === 0 || me.cash >= def.cost;
+      const used = !picked && !fired && (me.hires.length || me.fires.length);   // this week's decision went elsewhere
       const stats = Object.entries(def.base).filter(([, v]) => v !== 0).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1]));
-      return h`<div class="card ${picked ? 'picked' : ''} ${fired ? 'fired' : ''}" ${!picked && !fired && afford ? `data-hire-drag="${slot}"` : ''}>
+      return h`<div class="card ${picked ? 'picked' : ''} ${fired ? 'fired' : ''} ${used ? 'used' : ''}" ${!picked && !fired && !used && afford ? `data-hire-drag="${slot}"` : ''}>
         <div class="hireface">${crewFace(id, 120)}</div><b class="hirename">${esc(def.name)}</b>
         <div class="blurb">${esc(def.blurb)}</div>
         <div class="hirestats">${stats.map(([k, v]) => `<span>${STAT_LABELS[k]}</span><b class="${v < 0 ? 'bad' : ''}">${signed(v)}</b>`).join('')}</div>
@@ -330,9 +331,10 @@ function renderHire() {
         <div class="row">
           ${picked ? `<span class="good">→ ${districtName(picked.district)}</span><button class="small" data-unhire="${slot}">Cancel</button>`
             : fired ? '<span class="dim">Turned away</span>'
+            : used ? '<span class="dim">One hire or turn-away a week</span>'
             : !afford ? '<span class="bad">Can\'t afford</span>'
             : `<button class="small" data-hire="${slot}" ${canHere ? '' : 'disabled'} title="Or drag the card onto a sector">${canHere ? `Hire to ${districtName(ui.sel)}` : 'Drag to a sector'}</button>`}
-          ${picked ? '' : `<button class="small" data-fire="${slot}" title="${fired ? 'Keep this crew on offer' : 'Turn away; a new crew is offered next turn'}">${fired ? 'Undo' : '✕'}</button>`}
+          ${picked || used ? '' : `<button class="small" data-fire="${slot}" title="${fired ? 'Keep this crew on offer' : 'Turn away; a new crew is offered next turn'}">${fired ? 'Undo' : '✕'}</button>`}
         </div>
       </div>`;
     }).join('')}</div>
@@ -464,12 +466,7 @@ function bind() {
   }));
   app.querySelectorAll('[data-hire]').forEach((el) => (el.onclick = () => { hire(game, ui.me, +el.dataset.hire, ui.sel); render(); }));
   app.querySelectorAll('[data-unhire]').forEach((el) => (el.onclick = () => { cancelHire(game, ui.me, +el.dataset.unhire); render(); }));
-  app.querySelectorAll('[data-fire]').forEach((el) => (el.onclick = () => {
-    const pl = game.players[ui.me], s = +el.dataset.fire;
-    pl.fires = pl.fires.includes(s) ? pl.fires.filter((x) => x !== s) : [...pl.fires, s];
-    cancelHire(game, ui.me, s);
-    render();
-  }));
+  app.querySelectorAll('[data-fire]').forEach((el) => (el.onclick = () => { turnAway(game, ui.me, +el.dataset.fire); render(); }));
   const end = app.querySelector('#end');
   if (end) end.onclick = endTurn;
   const ng = app.querySelector('#newgame');
@@ -645,7 +642,7 @@ const HELP = h`<h2 style="margin-bottom:10px">How to play</h2><div class="help">
 <p><b>Study</b> unlocks gear. Without a lab venue in the district, crews can only research up to tech 5. A crew can only use gear at or below its own tech level.</p>
 <p><b>Strikes</b>: roll a pool of dice = force + attack − target armor; 5+ hits. The target hits back with half. Disciplined fighters with empty hands take no return fire. Crews <b>laying low</b> may dodge, but they don't defend the district.</p>
 <p><b>Moving</b>: drag a crew card, or the crew badge on a sector (moves all your crews there), onto a neighbouring sector. On touch screens, press and hold a crew card briefly before dragging.</p>
-<p><b>Hiring</b>: open the <b>Hire</b> tab and drag a crew onto a sector you hold or have crews in; they report there next turn (a <b>+1</b> marks the sector). ✕ turns a crew away and a new one is offered next turn.</p>
+<p><b>Hiring</b>: open the <b>Hire</b> tab and drag a crew onto a sector you hold or have crews in; they report there next turn (a <b>+1</b> marks the sector). ✕ turns a crew away and a new one is offered next turn. You get one hire <i>or</i> one turn-away a week.</p>
 <p>You only see rival crews your crews can spot. More crews and sharp-eyed crews spot better.</p></div>`;
 
 boot();

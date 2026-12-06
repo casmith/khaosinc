@@ -256,10 +256,17 @@ export function setOrder(game, crew, kind, target = null, continuous = false) {
   crew.order = kind ? { kind, target, continuous: continuous && !!ORDERS[kind].continuous } : null;
 }
 
+// One hire-pool decision a turn (as in the original): hiring replaces any other hire or turn-away.
 export function hire(game, p, slot, district) {
   const pl = game.players[p];
-  pl.hires = pl.hires.filter((h) => h.slot !== slot);
-  pl.hires.push({ slot, district });
+  pl.hires = [{ slot, district }];
+  pl.fires = [];
+}
+
+export function turnAway(game, p, slot) {
+  const pl = game.players[p];
+  pl.fires = pl.fires.includes(slot) ? [] : [slot];
+  pl.hires = [];
 }
 
 export function cancelHire(game, p, slot) {
@@ -597,9 +604,10 @@ const prevOwnerIsClaimer = (sides, p) => sides[p] !== undefined;
 
 function runHires(game, pl) {
   if (!pl.alive) { pl.hires = []; return; }
-  for (const slot of pl.fires) pl.hirePool[slot] = null;
+  if (pl.fires.length) pl.hires = [];
+  for (const slot of pl.fires.slice(0, 1)) pl.hirePool[slot] = null;
   const hired = [];
-  for (const h of pl.hires.sort((a, b) => a.slot - b.slot)) {
+  for (const h of pl.hires.slice(0, 1)) {
     const def = CREW_BY_ID[pl.hirePool[h.slot]];
     if (!def) continue;
     const count = game.crews.filter((c) => c.owner === pl.id).length;

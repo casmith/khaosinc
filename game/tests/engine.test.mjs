@@ -109,3 +109,23 @@ test('finished game reveals everything', () => {
   const v = viewFor(g, 0);
   assert.ok(v.players.every((p) => 'cash' in p && 'stats' in p));
 });
+
+test('one hire-pool decision a turn: hire one crew or turn one away', () => {
+  const g = fresh(5);
+  const home = g.players[0].home;
+  let rejected = applyOrders(g, 0, { crews: {}, hires: [{ slot: 0, district: home }, { slot: 1, district: home }], fires: [] });
+  assert.deepEqual(g.players[0].hires, [{ slot: 0, district: home }]);
+  assert.equal(rejected, 1);
+  rejected = applyOrders(g, 0, { crews: {}, hires: [{ slot: 0, district: home }], fires: [2] });
+  assert.deepEqual(g.players[0].fires, [2]);
+  assert.deepEqual(g.players[0].hires, []);
+  assert.equal(rejected, 1);
+  rejected = applyOrders(g, 0, { crews: {}, hires: [], fires: [1, 2] });
+  assert.deepEqual(g.players[0].fires, [1]);
+  assert.equal(rejected, 1);
+  // the AI never queues more than one
+  for (let t = 0; t < 30; t++) {
+    for (const p of g.players) { planAI(g, p.id); assert.ok(p.hires.length + p.fires.length <= 1, `turn ${t} p${p.id}`); }
+    resolveTurn(g);
+  }
+});

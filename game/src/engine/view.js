@@ -79,10 +79,13 @@ export function applyOrders(game, p, payload) {
     if (!game.crews.some((c) => c.owner === p && String(c.id) === String(id))) rejected++;
   }
   const slotOk = (s) => Number.isInteger(s) && s >= 0 && s < pl.hirePool.length;
-  pl.fires = [...new Set((payload.fires || []).filter(slotOk))];
+  // One hire-pool decision a turn, as in the original: hire one crew or turn one away, not both.
+  const fires = (payload.fires || []).filter(slotOk);
+  pl.fires = fires.slice(0, 1);
+  rejected += Math.max(0, (payload.fires || []).length - pl.fires.length);
   const hires = [];
   for (const h of payload.hires || []) {
-    const ok = h && slotOk(h.slot) && !pl.fires.includes(h.slot) && !hires.some((x) => x.slot === h.slot) &&
+    const ok = h && slotOk(h.slot) && !pl.fires.length && !hires.length &&
       Number.isInteger(h.district) && game.districts[h.district] && canHireInto(game, p, h.district);
     if (ok) hires.push({ slot: h.slot, district: h.district }); else rejected++;
   }
