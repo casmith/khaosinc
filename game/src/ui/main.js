@@ -112,7 +112,6 @@ function render() {
     <div class="mapwrap"><div class="map" style="background-image:url(${cityMap(game.districts)})">${game.districts.map(renderTile).join('')}</div></div>
     <div class="side">
       ${renderDistrict()}
-      ${renderHire()}
     </div>
   </div>`;
   bind();
@@ -178,14 +177,14 @@ function arrowFor(from, to) {
 }
 
 function renderDistrict() {
-  if (ui.sel === null) return '<div class="panel dim">Select a district.</div>';
+  if (ui.sel === null) return `<div class="panel dim dhead">Select a district.</div><div class="dcol">${renderHire()}</div>`;
   const d = game.districts[ui.sel];
   const owner = d.owner !== null ? game.players[d.owner] : null;
   const mine = crewsIn(game, d.id, ui.me);
   const foes = game.crews.filter((c) => c.district === d.id && c.owner !== ui.me && canSee(game, ui.me, c));
   const showVenues = d.owner === ui.me;
   return h`
-  <div class="panel">
+  <div class="panel dhead">
     <div class="row" style="justify-content:space-between;margin-bottom:10px">
       <h2>District ${districtName(d.id)}</h2>
       <span style="color:${owner ? owner.color : 'var(--dim)'}">${owner ? esc(owner.name) : 'Unclaimed'}</span>
@@ -196,6 +195,8 @@ function renderDistrict() {
       <div><small>Support</small>${owner ? districtSupport(game, d.id) : '–'}</div>
       <div><small>Raids (5t)</small>${d.raids.length}${d.cops ? ` <span class="warn">· patrol ${d.cops}t</span>` : ''}</div>
     </div>
+  </div>
+  <div class="panel vcol" style="--n:${Math.max(3, d.venues.length)}">
     <h3>Venues</h3>
     <div class="venues">${d.venues.map((v) => {
       const def = venueDef(v);
@@ -211,10 +212,15 @@ function renderDistrict() {
         <div class="vinfo"><b>${esc(def.name)}</b><div class="fx">${esc(fx) || '&nbsp;'}</div></div>
       </div>`;
     }).join('')}</div>
-    <h3 style="margin-top:12px">Your crews (${mine.length}/${TUNING.maxCrewsPerDistrict})</h3>
+  </div>
+  <div class="dcol">
+  <div class="panel">
+    <h3>Your crews (${mine.length}/${TUNING.maxCrewsPerDistrict})</h3>
     ${mine.length > 1 ? renderGroupOrder(mine) : ''}
     ${mine.map(renderCrew).join('') || '<div class="dim">None here.</div>'}
     ${foes.length ? h`<h3 style="margin-top:12px">Spotted rivals</h3>${foes.map(renderFoe).join('')}` : ''}
+  </div>
+  ${renderHire()}
   </div>`;
 }
 

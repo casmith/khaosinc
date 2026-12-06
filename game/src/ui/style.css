@@ -43,7 +43,7 @@ h3 { font-size: 13px; text-transform: uppercase; color: var(--dim); margin-botto
 .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 
 /* game layout */
-.game { display: grid; grid-template-columns: minmax(420px, 1fr) 460px; grid-template-rows: auto 1fr; gap: 12px; padding: 12px; height: 100vh; }
+.game { display: grid; grid-template-columns: minmax(420px, 1fr) auto; grid-template-rows: auto 1fr; gap: 12px; padding: 12px; height: 100vh; }
 .topbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; }
 .topbar .logo { font-size: 20px; }
 .stat { display: flex; flex-direction: column; line-height: 1.15; }
@@ -77,7 +77,10 @@ h3 { font-size: 13px; text-transform: uppercase; color: var(--dim); margin-botto
 .tile .hq { position: absolute; top: 16px; left: 5px; font-size: 10px; }
 .arrow { position: absolute; font-size: 18px; color: var(--warn); top: 50%; left: 50%; transform: translate(-50%, -50%); text-shadow: 0 0 4px #000; pointer-events: none; }
 
-.side { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; padding-right: 4px; }
+.side { display: grid; grid-template-columns: auto 440px; grid-template-rows: auto 1fr; gap: 12px; min-height: 0; }
+.dhead { grid-column: 1 / -1; }
+.dcol { grid-row: 2; grid-column: 2; display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.dcol::-webkit-scrollbar { display: none; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
 .kv { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
 .kv div { background: var(--panel2); border-radius: 6px; padding: 5px 8px; }
@@ -245,20 +248,20 @@ a.button:hover { border-color: var(--accent); }
 .gal-tag { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--accent); margin-right: 6px; }
 .gal-tag.ph { color: var(--dim); }
 
-/* venue cards: 152×96 pixel scenes at a whole-number scale (2×, 3× on very wide screens), two across */
-:root { --vw: 304px; --vh: 192px; }
-.venues { display: grid; grid-template-columns: repeat(auto-fill, var(--vw)); gap: 10px; justify-content: center; margin-bottom: 4px; }
-.venue { width: var(--vw); border-radius: 8px; background: var(--panel2); overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); }
+/* venue cards: one column beside the crews, sized from the window height so the panel never scrolls.
+   --n is the number of cards to fit (at least 3); the 152×96 art is scaled to that height, up to 2×, and cropped to fill
+   the card when the card's minimum width (room for the text) is wider than the art. */
+.vcol { --vh: max(60px, min(192px, calc((100vh - 268px - var(--n) * 64px) / var(--n)))); --vw: calc(var(--vh) * 152 / 96); grid-row: 2; grid-column: 1; overflow: hidden; }
+.venues { display: flex; flex-direction: column; gap: 8px; }
+.venue { width: max(var(--vw), 230px); border-radius: 8px; background: var(--panel2); overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); }
 .venue.owned { box-shadow: inset 0 0 0 2px var(--good); }
-.vart { position: relative; width: var(--vw); height: var(--vh); display: grid; place-items: center; background: #0b1119; }
+.vart { position: relative; width: 100%; height: var(--vh); display: grid; place-items: center; background: #0b1119; }
 .vart .ico { width: 48px; height: 48px; color: var(--dim); }
-.vart img { position: absolute; inset: 0; width: var(--vw); height: var(--vh); image-rendering: pixelated; }
+.vart img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
 .venue:not(.owned) .vart img { filter: saturate(.7) brightness(.85); }
 .vstate { position: absolute; top: 6px; right: 6px; font-size: 11px; padding: 2px 7px; border-radius: 10px; background: rgba(5, 8, 12, .78); color: var(--dim); }
 .vstate.good { color: var(--good); }
 .vlean { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
-.vinfo { padding: 7px 10px 9px; }
-.vinfo b { font-size: 14px; }
+.vinfo { padding: 5px 9px 7px; }
+.vinfo b { font-size: 13px; }
 .vinfo .fx { font-size: 11px; color: var(--dim); margin-top: 2px; }
-@media (min-width: 1360px) { .game { grid-template-columns: minmax(420px, 1fr) 670px; } }
-@media (min-width: 2200px) and (min-height: 900px) { :root { --vw: 456px; --vh: 288px; } .game { grid-template-columns: minmax(420px, 1fr) 974px; } .vinfo b { font-size: 16px; } .vinfo .fx { font-size: 13px; } }
