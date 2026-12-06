@@ -359,3 +359,7 @@ a.button:hover { border-color: var(--accent); }
 .rline rect { fill: currentColor; opacity: .5; }
 .rline.focus path { stroke-width: 4; opacity: 1; }
 .rline.focus rect { opacity: 1; }
+
+/* dropping a crew on a venue to lean on it */
+.venue.drop-ok { outline: 2px dashed rgba(62,230,193,.7); outline-offset: -2px; }
+.venue.drop-hover { outline: 3px solid var(--accent); outline-offset: -3px; background: rgba(62,230,193,.15); }

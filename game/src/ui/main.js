@@ -252,7 +252,7 @@ function renderDistrict() {
   </div>
   <div class="panel vcol">
     <h3>Venues</h3>
-    <div class="venues">${d.venues.map((v) => {
+    <div class="venues">${d.venues.map((v, vi) => {
       const def = venueDef(v);
       const known = showVenues || v.type === 'hq';
       const fx = [def.cash && `$${signed(def.cash)}`, def.support && `support ${signed(def.support)}`, def.heat && `tol ${signed(def.heat)}`,
@@ -260,7 +260,7 @@ function renderDistrict() {
       const mineV = v.owned && (v.type === 'hq' ? d.owner === ui.me : known && d.owner === ui.me);
       const state = v.type === 'hq' ? (d.owner === ui.me ? 'yours' : 'safehouse') : v.owned && known ? (d.owner === ui.me ? 'yours' : 'taken') : `resist ${v.resist}/${def.resist}`;
       const lean = v.type !== 'hq' && !v.owned && def.resist ? (def.resist - v.resist) / def.resist : 0;
-      return h`<div class="venue ${mineV ? 'owned' : ''}">
+      return h`<div class="venue ${mineV ? 'owned' : ''}" data-v="${vi}">
         <div class="vart">${venueIcon(v.type)}<img src="src/ui/venues/${v.type}.png" alt="" loading="lazy" onerror="this.remove()">
           <span class="vstate ${mineV ? 'good' : ''}">${state}</span>${lean > 0 ? `<span class="vlean" style="width:${Math.round(lean * 100)}%"></span>` : ''}</div>
         <div class="vinfo"><b>${esc(def.name)}</b><div class="fx">${esc(fx) || '&nbsp;'}</div></div>
@@ -438,14 +438,19 @@ function dragStart(p, x, y) {
   const hiring = p.slot !== null;
   const from = hiring ? null : p.crews[0].district;
   const targets = new Set(hiring ? game.districts.map((d) => d.id).filter((d) => canHireInto(game, ui.me, d)) : neighbors(from));
+  // Crews dragged from the open sector can also be dropped on one of its venues to lean on it until it turns.
+  const vtargets = new Set(!hiring && ui.tab === 'sector' && ui.sel === from && game.districts[from].owner === ui.me
+    && p.crews.every((c) => c.district === from && availableOrders(game, c).includes('leanon'))
+    ? game.districts[from].venues.map((v, i) => (v.type !== 'hq' && !v.owned ? i : -1)).filter((i) => i >= 0) : []);
   const ghost = document.createElement('div');
   ghost.className = 'drag-ghost';
   ghost.innerHTML = hiring ? crewFace(game.players[ui.me].hirePool[p.slot], 60)
     : `${crewFace(p.crews[0].type, 60)}${p.crews.length > 1 ? `<span class="badge mine">${p.crews.length}</span>` : ''}`;
   document.body.appendChild(ghost);
-  drag.active = { ...p, from, targets, ghost, over: null };
+  drag.active = { ...p, from, targets, vtargets, ghost, over: null, overV: null };
   document.body.classList.add('dragging');
   app.querySelectorAll('[data-d]').forEach((el) => el.classList.toggle('drop-ok', targets.has(+el.dataset.d)));
+  app.querySelectorAll('[data-v]').forEach((el) => el.classList.toggle('drop-ok', vtargets.has(+el.dataset.v)));
   if (navigator.vibrate && p.touchCard) navigator.vibrate(15);
   dragMove(x, y);
 }
@@ -453,12 +458,15 @@ function dragStart(p, x, y) {
 function dragMove(x, y) {
   const a = drag.active;
   a.ghost.style.transform = `translate(${x - 30}px, ${y - 30}px)`;
-  const el = document.elementFromPoint(x, y)?.closest('[data-d]');
+  const hit = document.elementFromPoint(x, y);
+  const el = hit?.closest('[data-d]'), vel = hit?.closest('[data-v]');
   const over = el && a.targets.has(+el.dataset.d) ? +el.dataset.d : null;
-  if (over !== a.over) {
+  const overV = vel && a.vtargets.has(+vel.dataset.v) ? +vel.dataset.v : null;
+  if (over !== a.over || overV !== a.overV) {
     app.querySelectorAll('.drop-hover').forEach((t) => t.classList.remove('drop-hover'));
     if (over !== null) el.classList.add('drop-hover');
-    a.over = over;
+    if (overV !== null) vel.classList.add('drop-hover');
+    a.over = over; a.overV = overV;
   }
 }
 
@@ -471,6 +479,10 @@ function dragEnd(drop) {
   // the click that follows a drop must not select a sector or toggle a card
   drag.justDropped = true;
   setTimeout(() => { drag.justDropped = false; }, 0);
+  if (drop && a.overV !== null) {
+    for (const c of a.crews) setOrder(game, c, 'leanon', a.overV, true);
+    sfx.click(); render(); return;
+  }
   if (!drop || a.over === null) return;
   if (a.slot !== null) hire(game, ui.me, a.slot, a.over);
   else for (const c of a.crews) setOrder(game, c, 'move', a.over, false);

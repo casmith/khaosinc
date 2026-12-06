@@ -46,7 +46,7 @@ arrives next week with force ${T.hireForceMin}–${T.hireForceMax}. ✕ turns a 
 You get one hire <i>or</i> one turn-away a week. At most ${T.maxCrewsPerDistrict} of your crews fit in a district, ${T.maxCrews} overall.</p>
 <h3>Controls</h3>
 <p>Click a district to see it. Drag a crew card, or the crew badge on a district (all your crews there),
-onto a neighbouring district to order a move. On touch screens, press and hold a card briefly before dragging.
+onto a neighbouring district to order a move. Drop a crew card on one of the district's venue cards to have it <b>Lean on</b> that venue every week until it turns. On touch screens, press and hold a card briefly before dragging.
 Continuous orders (marked with ⟳) repeat every week until done or changed.
 The <b>Find</b> tab marks the venues you pick on every district, each with its own colour and symbol; a house in a
 boss's colour marks each safehouse.</p>`;
