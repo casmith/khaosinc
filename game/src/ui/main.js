@@ -9,7 +9,7 @@ import {
 import { planAI } from '../engine/ai.js';
 import { viewFor, collectOrders, applyOrders } from '../engine/view.js';
 import { api, Session, playerName, setPlayerName, playerFace, setPlayerFace, seatFor, saveSeat, forgetSeat } from './net.js';
-import { cityMap, gearIcon, venueIcon, venueMark, safehouseMark, VENUE_MARKS, skyline, sfx, toggleSound, soundOn, DRONE_ICON } from './art.js';
+import { cityMap, gearIcon, venueIcon, venueMark, VENUE_MARKS, skyline, sfx, toggleSound, soundOn, DRONE_ICON } from './art.js';
 import { watchFights, demoFight } from './battle.js';
 import { music, start as startMusic, next as nextTrack, prev as prevTrack, setEnabled as setMusic, setVolume, trackLabel } from './music.js';
 
@@ -191,12 +191,23 @@ function endButton(me) {
 
 const homeOf = (d) => game.players.find((p) => p.home === d);
 
+// The district's venues in a fixed row along the bottom of its tile, as in the original: lit when the
+// venue works for its district's owner (you only learn that for your own districts), dim otherwise.
+// The safehouse is a flag in its boss's colour.
+function venueRow(d) {
+  return d.venues.slice().sort((a, b) => (b.type === 'hq') - (a.type === 'hq')).map((v) => {
+    const def = venueDef(v), hq = v.type === 'hq', boss = hq && homeOf(d.id);
+    const lit = hq || (v.owned && d.owner !== null);
+    const tip = hq ? `Safehouse${boss ? ` of ${esc(boss.name)}` : ''}` : `${esc(def.name)}${lit ? (d.owner === ui.me ? ' (yours)' : ' (working)') : ''}`;
+    return `<span class="vico ${lit ? 'lit' : ''} ${hq ? 'flag' : ''}" ${boss ? `style="color:${boss.color}"` : ''} title="${tip}">${venueIcon(v.type)}</span>`;
+  }).join('');
+}
+
 function renderTile(d) {
   const owner = d.owner !== null ? game.players[d.owner] : null;
   const mine = crewsIn(game, d.id, ui.me);
   const foes = game.crews.filter((c) => c.district === d.id && c.owner !== ui.me && canSee(game, ui.me, c));
   const idle = mine.some((c) => !c.order);
-  const myVenues = d.owner === ui.me ? d.venues.filter((v) => v.owned && v.type !== 'hq').length : 0;
   const movers = game.crews.filter((c) => c.owner === ui.me && c.order?.kind === 'move' && c.district === d.id);
   const hiring = game.players[ui.me].hires.filter((x) => x.district === d.id).length;
   const sel = ui.sel !== null && game.districts[ui.sel];
@@ -211,7 +222,6 @@ function renderTile(d) {
     ${d.heart && game.scenario === 'heart' ? '<div class="heart"></div>' : ''}
     <span class="name">${districtName(d.id)}</span>
     <span class="tier">${'◆'.repeat(d.tier)}</span>
-    ${d.venues.some((v) => v.type === 'hq') ? safehouseMark(homeOf(d.id)?.color || '#fff', `Safehouse${homeOf(d.id) ? ` of ${esc(homeOf(d.id).name)}` : ''}`) : ''}
     ${finding.size ? `<span class="finds">${d.venues.filter((v) => finding.has(v.type)).map((v) => venueMark(v.type, esc(venueDef(v).name))).join('')}</span>` : ''}
     ${movers.length ? `<span class="arrow">${arrowFor(d.id, movers[0].order.target)}</span>` : ''}
     <div class="icons">
@@ -219,8 +229,8 @@ function renderTile(d) {
       ${foes.length ? `<span class="badge foe">${foes.length}</span>` : ''}
       ${hiring ? `<span class="badge hiring" title="Hired crews report here next turn">+${hiring}</span>` : ''}
       ${d.cops ? `<span class="badge cops">${DRONE_ICON}${d.cops}</span>` : ''}
-      ${myVenues ? `<span class="badge ven">${'▪'.repeat(myVenues)}</span>` : ''}
     </div>
+    <div class="vrow">${venueRow(d)}</div>
   </div>`;
 }
 
@@ -370,7 +380,7 @@ function renderFind() {
       <button class="small" data-find-all>All</button><button class="small" data-find-none ${finding.size ? '' : 'disabled'}>None</button></div>
     <div class="findlist">${types.map((v) => `<button class="findbtn ${finding.has(v.id) ? 'on' : ''}" data-find="${v.id}">
       ${venueMark(v.id)}<span class="fname">${esc(v.name)}</span><span class="dim fcount">${count[v.id] || 0}${mine[v.id] ? ` · <span class="good">${mine[v.id]} yours</span>` : ''}</span></button>`).join('')}</div>
-    <div class="dim findnote">${safehouseMark('#fff')} Safehouses are always marked, in their boss's colour.</div>
+    <div class="dim findnote">Every district also shows its venues along the bottom of its square: lit when they work for the district's owner, and a flag in the boss's colour for a safehouse.</div>
   </div>`;
 }
 

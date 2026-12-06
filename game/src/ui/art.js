@@ -198,29 +198,54 @@ const GEAR_ICONS = {
 };
 export const gearIcon = (type) => `<svg viewBox="0 0 24 24" class="ico">${GEAR_ICONS[type] || GEAR_ICONS.gadget}</svg>`;
 
+// Venue symbols: solid single-colour silhouettes (currentColor) that read at 12–16px, each showing what
+// the venue is. Used on the map's venue row, venue cards and the Find markers.
+const C = 'fill="currentColor"', EO = 'fill="currentColor" fill-rule="evenodd"';
 const VENUE_ICONS = {
-  hq: '<path d="M4 12l8-7 8 7v8H4z" fill="currentColor"/><rect x="10" y="14" width="4" height="6" fill="#0b0f14"/>',
-  boxing: '<circle cx="10" cy="11" r="5" fill="currentColor"/><rect x="11" y="14" width="7" height="5" rx="2" fill="currentColor"/>',
-  gardens: '<path d="M12 20V10M12 10c-5 0-6-5-6-5s5-1 6 5c1-6 6-5 6-5s-1 5-6 5" stroke="currentColor" stroke-width="2" fill="none"/>',
-  aquarium: '<path d="M4 12c4-6 10-6 13 0-3 6-9 6-13 0zm13 0l4-3v6z" fill="currentColor"/>',
-  exchange: '<path d="M4 18h16M6 18V9M10 18V9M14 18V9M18 18V9M3 9l9-5 9 5z" stroke="currentColor" stroke-width="1.8" fill="none"/>',
-  lab: '<path d="M9 3h6M10 3v6l-5 10h14l-5-10V3" stroke="currentColor" stroke-width="2" fill="none"/>',
-  infirmary: '<path d="M9 4h6v5h5v6h-5v5H9v-5H4V9h5z" fill="currentColor"/>',
-  towers: '<path d="M5 20V8h5v12M14 20V4h5v16M3 20h18" stroke="currentColor" stroke-width="2" fill="none"/>',
-  offices: '<rect x="5" y="4" width="14" height="16" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 8h3M13 8h3M8 12h3M13 12h3" stroke="currentColor" stroke-width="2"/>',
-  college: '<path d="M2 9l10-5 10 5-10 5zM6 11v5c3 2 9 2 12 0v-5" stroke="currentColor" stroke-width="2" fill="none"/>',
-  broadcast: '<path d="M12 10v10M8 20h8M7 6a7 7 0 0 1 10 0M9 8a4 4 0 0 1 6 0" stroke="currentColor" stroke-width="2" fill="none"/>',
-  shrine: '<path d="M3 8h18M5 5h14M7 8v12M17 8v12" stroke="currentColor" stroke-width="2" fill="none"/>',
-  tenements: '<path d="M4 20V6h7v14M13 20V10h7v10" stroke="currentColor" stroke-width="2" fill="none"/>',
-  clinic: '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2"/>',
-  arena: '<ellipse cx="12" cy="12" rx="9" ry="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 12l6 0" stroke="currentColor" stroke-width="2"/>',
-  casino: '<rect x="5" y="5" width="14" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="9" r="1.5" fill="currentColor"/><circle cx="15" cy="15" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/>',
-  workshop: '<path d="M14 6a4 4 0 0 0 4 5l-8 8-3-3 8-8a4 4 0 0 0-1-2z" fill="currentColor"/>',
-  dive: '<path d="M7 4h10l-1 8a4 4 0 0 1-8 0zM12 16v4M8 20h8" stroke="currentColor" stroke-width="2" fill="none"/>',
-  smuggler: '<path d="M3 20a9 9 0 0 1 18 0" stroke="currentColor" stroke-width="2" fill="none"/><rect x="9" y="14" width="6" height="6" fill="currentColor"/>',
-  lot: '<path d="M3 16c3-2 6 2 9 0s6 2 9 0M3 12c3-2 6 2 9 0s6 2 9 0" stroke="currentColor" stroke-width="2" fill="none"/>',
-  pier: '<path d="M3 10h18M6 10v10M12 10v10M18 10v10" stroke="currentColor" stroke-width="2"/>',
-  incinerator: '<path d="M12 3c3 4 5 6 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3 0-6 1-9z" fill="currentColor"/>',
+  // Safehouse: a flag on a pole.
+  hq: `<path ${C} d="M5 2h2v20H5z"/><path ${C} d="M7 3h12l-3 4 3 4H7z"/>`,
+  // Boxing Hall: a boxing glove.
+  boxing: `<path ${EO} d="M9 3h6a6 6 0 0 1 6 6v3a5 5 0 0 1-5 5h-6a4 4 0 0 1-4-4v-1a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3h.5A3 3 0 0 1 9 3zm1 6.5v1.5h8V9.5zM7 8a1 1 0 0 0-1.5 1V10a1 1 0 0 0 1.5 1z"/><path ${C} d="M8 18.5h10V22H8z"/>`,
+  // Rooftop Gardens: a sprouting plant in a pot.
+  gardens: `<path ${C} d="M11 9h2v6h-2z"/><path ${C} d="M12 10C12 5 8 3 4 4c0 4 3 7 8 6zM12 9c0-4 3-6 8-5 0 4-3 6-8 5z"/><path ${C} d="M6 14h12l-2 8H8z"/>`,
+  // Old Aquarium: a fish.
+  aquarium: `<path ${EO} d="M2 12c3-5 9-7 14-2l5-4v12l-5-4c-5 5-11 3-14-2zm6-1.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"/>`,
+  // Tide Exchange: a rising market chart.
+  exchange: `<path ${C} d="M3 20h18v2H3z"/><path ${C} d="M3 17l6-6 4 4 5-6-2-2h6v6l-2-2-7 8-4-4-5 5z"/>`,
+  // Desal Lab: a laboratory flask.
+  lab: `<path ${EO} d="M8 2h8v2h-1v5l6 10a2 2 0 0 1-2 3H5a2 2 0 0 1-2-3l6-10V4H8zm-1 15l-1.5 3h13L17 17z"/>`,
+  // Floating Infirmary: a medical cross over a hull.
+  infirmary: `<path ${C} d="M10 2h4v4h4v4h-4v4h-4v-4H6V6h4z"/><path ${C} d="M2 16h20l-3 5H5z"/>`,
+  // Stilt Towers: two tall blocks on stilts.
+  towers: `<path ${EO} d="M4 3h7v14H4zm2 2v2h3V5zm0 4v2h3V9zM13 6h7v11h-7zm2 2v2h3V8zm0 4v2h3v-2z"/><path ${C} d="M5 17h1v5H5zM9 17h1v5H9zM14 17h1v5h-1zM18 17h1v5h-1zM2 19h20v1H2z"/>`,
+  // Customs House: a columned civic building.
+  offices: `<path ${C} d="M12 2l10 5v2H2V7z"/><path ${C} d="M4 10h2v8H4zM9 10h2v8H9zM13 10h2v8h-2zM18 10h2v8h-2zM2 19h20v3H2z"/>`,
+  // Tech College: a mortarboard.
+  college: `<path ${C} d="M12 4l11 5-11 5L1 9z"/><path ${C} d="M6 12v4c3 3 9 3 12 0v-4l-6 3z"/><path ${C} d="M20 10h1.5v7H20z"/>`,
+  // Pirate Broadcast: a radio mast sending waves.
+  broadcast: `<path ${C} d="M11 9h2l4 13h-2l-1-3h-4l-1 3H7zm.5 3l-1 5h3l-1-5z"/><circle ${C} cx="12" cy="7" r="2"/><path fill="none" stroke="currentColor" stroke-width="2" d="M7 11a6 6 0 0 1 0-8M17 11a6 6 0 0 0 0-8"/>`,
+  // Drowned Shrine: a torii gate.
+  shrine: `<path ${C} d="M1 3c4 1.5 18 1.5 22 0v3c-4 1-18 1-22 0zM3 9h18v2.5H3z"/><path ${C} d="M5 6h3v16H5zM16 6h3v16h-3zM11 6h2v4h-2z"/>`,
+  // Tenements: a brick block with rows of windows.
+  tenements: `<path ${EO} d="M4 3h16v19H4zm3 3v3h3V6zm7 0v3h3V6zm-7 5v3h3v-3zm7 0v3h3v-3zm-4 5v6h4v-6z"/>`,
+  // Back Clinic: a syringe.
+  clinic: `<path ${C} d="M16 2l6 6-1.5 1.5-1.5-1.5-8.5 8.5-3-3L16 5l-1.5-1.5z"/><path ${C} d="M6.5 14.5l3 3-2.5 2.5-3-3zM4 17l3 3-3 2-2-2z"/>`,
+  // Fight Barge: a boxing ring on a hull.
+  arena: `<path ${C} d="M4 4h2v10H4zM18 4h2v10h-2zM6 6h12v1.5H6zM6 9.5h12V11H6z"/><path ${C} d="M1 15h22l-3 6H4z"/>`,
+  // Riverboat Casino: a pair of dice.
+  casino: `<path ${EO} d="M2 9l8-2 2 8-8 2zm3.2 2.2a1.2 1.2 0 1 0 0 .1zm3 3a1.2 1.2 0 1 0 0 .1z"/><path ${EO} d="M13 4h9v9h-9zm2.5 1.5a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zm4 4a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6zm-2-2a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z"/>`,
+  // Salvage Works: a wrench.
+  workshop: `<path ${C} d="M15 2a6 6 0 0 0-5.6 8.2L2 17.6 6.4 22l7.4-7.4A6 6 0 0 0 22 9l-4 1-3-3 1-4a6 6 0 0 0-1-1z"/>`,
+  // Dive Bar: a beer mug.
+  dive: `<path ${EO} d="M4 6h12v15H4zM16 9h3a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-3v-2h3v-5h-3z"/><path ${C} d="M3 3c2-1.5 4 0 6-1s4 1 6 0 3 .5 3 2v2H3z"/>`,
+  // Smuggler Tunnels: a tunnel mouth with a crate inside.
+  smuggler: `<path ${EO} d="M2 22V12a10 10 0 0 1 20 0v10zm4 0h12V12a6 6 0 0 0-12 0z"/><path ${C} d="M8.5 16h7v6h-7z"/>`,
+  // Flooded Lot: a chain-link fence standing in water.
+  lot: `<path ${C} d="M3 3h2v14H3zM19 3h2v14h-2z"/><path fill="none" stroke="currentColor" stroke-width="1.5" d="M5 4l14 11M5 10l9 7M10 4l9 7M5 15l3-3M5 8l6-4M13 17l6-5M15 4l4-2"/><path fill="none" stroke="currentColor" stroke-width="2" d="M1 20c2-1.5 4 1.5 6 0s4 1.5 6 0 4 1.5 6 0 3 .5 4 0"/>`,
+  // Rotting Pier: planks on posts over water.
+  pier: `<path ${C} d="M1 8h22v3H1z"/><path ${C} d="M3 11h2v7H3zM11 11h2v7h-2zM19 11h2v7h-2z"/><path fill="none" stroke="currentColor" stroke-width="2" d="M1 20c2-1.5 4 1.5 6 0s4 1.5 6 0 4 1.5 6 0 3 .5 4 0"/>`,
+  // Burn Barge: flames.
+  incinerator: `<path ${C} d="M12 1c4 5 7 8 7 13a7 7 0 0 1-14 0c0-3 2-5 3-6 0 3 1 4 2.5 4.5C10 9 11 5 12 1z"/>`,
 };
 export const venueIcon = (type) => `<svg viewBox="0 0 24 24" class="ico">${VENUE_ICONS[type] || VENUE_ICONS.offices}</svg>`;
 

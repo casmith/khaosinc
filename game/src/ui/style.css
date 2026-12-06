@@ -77,7 +77,6 @@ h3 { font-size: 13px; text-transform: uppercase; color: var(--dim); margin-botto
 .badge.cops { background: #5db4ff; color: #012; }
 .badge.ven { background: #2b3a4d; color: #cfe; }
 .tile .heart { position: absolute; inset: 30% 30%; border: 2px solid rgba(255,255,255,.18); transform: rotate(45deg); }
-.tile .hq { position: absolute; top: 16px; left: 5px; font-size: 10px; }
 .arrow { position: absolute; font-size: 18px; color: var(--warn); top: 50%; left: 50%; transform: translate(-50%, -50%); text-shadow: 0 0 4px #000; pointer-events: none; }
 
 .side { --vh: max(60px, min(192px, calc((100vh - 316px - 3 * 64px) / 3))); --vw: calc(var(--vh) * 152 / 96);
@@ -363,3 +362,11 @@ a.button:hover { border-color: var(--accent); }
 /* dropping a crew on a venue to lean on it */
 .venue.drop-ok { outline: 2px dashed rgba(62,230,193,.7); outline-offset: -2px; }
 .venue.drop-hover { outline: 3px solid var(--accent); outline-offset: -3px; background: rgba(62,230,193,.15); }
+
+/* venue row along the bottom of each district */
+.tile .vrow { position: absolute; left: 3px; right: 3px; bottom: 2px; display: flex; gap: 2px; z-index: 1; pointer-events: auto; }
+.tile .vico { width: calc(var(--mk) * 1.15); height: calc(var(--mk) * 1.15); color: rgba(190, 205, 222, .36); }
+.tile .vico svg { width: 100%; height: 100%; display: block; }
+.tile .vico.lit { color: #f4f8fc; filter: drop-shadow(0 0 2px rgba(255,255,255,.55)) drop-shadow(0 1px 1px #000); }
+.tile .vico.flag { filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 2px #000); }
+.tile .icons { bottom: calc(var(--mk) * 1.15 + 5px); }
