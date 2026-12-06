@@ -11,7 +11,7 @@ export const W = 640, H = 300; const FRAME = 128, FEET = 118, MAX_PIPS = 10;
 const INTRO = 600, EX = 1000, STAGGER = 320, IMPACT = 480, FALL = 700, OUTRO = 1100;
 const STEP = 22;   // how far a striker lunges toward the enemy
 // Where effects come from and land, in unmirrored frame pixels.
-const HAND = { gun: [110, 29], melee: [100, 58], fist: [106, 37], magic: [102, 37] };
+const HAND = { gun: [110, 29], melee: [100, 58], fist: [106, 37], magic: [110, 33] };
 const CHEST = [62, 52];
 
 // ---------------------------------------------------------------- sprite sheets

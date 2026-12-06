@@ -11,7 +11,7 @@ export const ACTION = {
   'fist-1': 'fists raised in a fighting stance, side view facing right',
   'fist-2': 'throwing a straight punch forward with arm fully extended, side view facing right',
   'magic-1': 'gathering glowing magical energy between both hands at the chest, side view facing right',
-  'magic-2': 'both arms thrust forward casting a bright glowing spell blast from the hands, side view facing right',
+  'magic-2': 'one arm thrust straight forward casting a bright glowing spell blast from the open hand, other arm swept back behind the body, side view facing right',
   'hit-1': 'struck and recoiling backward in pain, leaning back, staggering, side view facing right',
   'hit-2': 'hunched over wounded, clutching stomach in pain, side view facing right',
 };

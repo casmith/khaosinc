@@ -325,11 +325,18 @@
   },
   "drake-hybrids": {
     "seed": 835934124,
-    "pick": 1
+    "pick": 1,
+    "reseed": {
+      "magic-2": 1,
+      "hit-2": 1
+    }
   },
   "shadow-deckers": {
     "seed": 906259991,
-    "pick": 2
+    "pick": 2,
+    "reseed": {
+      "magic-2": 3
+    }
   },
   "sin-counterfeiters": {
     "seed": 998095064,

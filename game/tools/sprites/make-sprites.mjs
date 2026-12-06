@@ -1,6 +1,7 @@
 // Battle sprite pipeline (needs ComfyUI on COMFY, default http://127.0.0.1:8188).
 //   node tools/sprites/make-sprites.mjs design <id...>        4 candidate designs per crew (raw/<id>/design-N.png)
 //   node tools/sprites/make-sprites.mjs frames <id> [pick]    idle/attack/hit frames from the chosen design
+//     (FRAMES=magic-2 to redo only some frames; add RESEED=n to try another seed, which picks.json remembers)
 //   node tools/sprites/make-sprites.mjs pack <id...>          post-process frames into src/ui/sprites/<id>.png
 //   node tools/sprites/make-sprites.mjs portrait <id...>      80×80 head-and-shoulders portrait from the idle frame
 // Picks and seeds are recorded in picks.json so sheets can be regenerated.
@@ -36,8 +37,12 @@ async function frames(id, pick) {
   p.pick ??= 0;
   const ref = await upload(`ref-${id}.png`, readFileSync(new URL(`design-${p.pick}.png`, dir)));
   const seed = (p.seed ?? hashStr(id) % 1e9) + p.pick;   // batch item n used seed + n in ComfyUI's batch noise; keep it close
-  for (const f of ORDER(SPRITES[id].attack)) {
-    const [img] = await run(workflow({ prompt: prompt(id, f), negative: NEGATIVE, pose: await poseFile(f), ref, seed, control: f === 'idle' ? 0.9 : 1, controlEnd: f === 'idle' ? 0.85 : 1, ipWeight: f === 'idle' ? 0.75 : f.startsWith('melee') ? 0.5 : 0.6, prefix: `frame-${id}-${f}` }));
+  // FRAMES=magic-2 regenerates just those frames; RESEED=n tries another seed for them and records it in picks.json
+  const only = process.env.FRAMES?.split(','), reseed = only && process.env.RESEED !== undefined ? +process.env.RESEED : null;
+  if (reseed !== null) for (const f of only) (p.reseed ??= {})[f] = reseed;
+  const seedOf = (f) => seed + (p.reseed?.[f] ?? 0);
+  for (const f of ORDER(SPRITES[id].attack).filter((f) => !only || only.includes(f))) {
+    const [img] = await run(workflow({ prompt: prompt(id, f), negative: NEGATIVE, pose: await poseFile(f), ref, seed: seedOf(f), control: f === 'idle' ? 0.9 : 1, controlEnd: f === 'idle' ? 0.85 : 1, ipWeight: f === 'idle' ? 0.75 : f.startsWith('melee') ? 0.5 : 0.6, prefix: `frame-${id}-${f}` }));
     writeFileSync(new URL(`${f}.png`, dir), img);
     console.log(`${id}: ${f}`);
   }
