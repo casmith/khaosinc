@@ -29,6 +29,16 @@
    "hit-2"
   ]
  },
+ "fixer-network": {
+  "attack": "gun",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "gun-1",
+   "gun-2",
+   "hit-2"
+  ]
+ },
  "free-spirit-fanclub": {
   "attack": "magic",
   "frame": 128,
@@ -59,6 +69,26 @@
    "hit-2"
   ]
  },
+ "goblinized-thugs": {
+  "attack": "melee",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "melee-1",
+   "melee-2",
+   "hit-2"
+  ]
+ },
+ "halloweeners": {
+  "attack": "melee",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "melee-1",
+   "melee-2",
+   "hit-2"
+  ]
+ },
  "kamikaze-burnouts": {
   "attack": "gun",
   "frame": 128,
@@ -66,6 +96,16 @@
    "idle",
    "gun-1",
    "gun-2",
+   "hit-2"
+  ]
+ },
+ "mafia-leg-breakers": {
+  "attack": "melee",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "melee-1",
+   "melee-2",
    "hit-2"
   ]
  },
@@ -99,7 +139,37 @@
    "hit-2"
   ]
  },
+ "salish-poachers": {
+  "attack": "gun",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "gun-1",
+   "gun-2",
+   "hit-2"
+  ]
+ },
+ "seoulpa-ring": {
+  "attack": "gun",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "gun-1",
+   "gun-2",
+   "hit-2"
+  ]
+ },
  "sinless-squatters": {
+  "attack": "melee",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "melee-1",
+   "melee-2",
+   "hit-2"
+  ]
+ },
+ "skull-smashers": {
   "attack": "melee",
   "frame": 128,
   "frames": [
@@ -116,6 +186,16 @@
    "idle",
    "gun-1",
    "gun-2",
+   "hit-2"
+  ]
+ },
+ "street-fences": {
+  "attack": "melee",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "melee-1",
+   "melee-2",
    "hit-2"
   ]
  },
@@ -140,6 +220,16 @@
   ]
  },
  "wiccan-coven": {
+  "attack": "magic",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "magic-1",
+   "magic-2",
+   "hit-2"
+  ]
+ },
+ "wolf-totem-pack": {
   "attack": "magic",
   "frame": 128,
   "frames": [

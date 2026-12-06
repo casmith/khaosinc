@@ -60,31 +60,40 @@
     "pick": 3
   },
   "salish-poachers": {
-    "seed": 541048193
+    "seed": 541048193,
+    "pick": 2
   },
   "halloweeners": {
-    "seed": 183161916
+    "seed": 183161916,
+    "pick": 0
   },
   "mafia-leg-breakers": {
-    "seed": 738078810
+    "seed": 738078810,
+    "pick": 2
   },
   "goblinized-thugs": {
-    "seed": 74785976
+    "seed": 74785976,
+    "pick": 0
   },
   "seoulpa-ring": {
-    "seed": 17036437
+    "seed": 17036437,
+    "pick": 2
   },
   "skull-smashers": {
-    "seed": 130573325
+    "seed": 130573325,
+    "pick": 0
   },
   "fixer-network": {
-    "seed": 634908100
+    "seed": 634908100,
+    "pick": 2
   },
   "street-fences": {
-    "seed": 201375859
+    "seed": 201375859,
+    "pick": 1
   },
   "wolf-totem-pack": {
-    "seed": 463509681
+    "seed": 463509681,
+    "pick": 1
   },
   "puyallup-punks": {
     "seed": 35458117
@@ -184,5 +193,107 @@
   },
   "cyberzombie-cadre": {
     "seed": 967087868
+  },
+  "surge-changelings": {
+    "seed": 550235617
+  },
+  "vampire-elders": {
+    "seed": 627649869
+  },
+  "blood-magic-adepts": {
+    "seed": 116733485
+  },
+  "sons-of-sauron": {
+    "seed": 36758755
+  },
+  "urban-brawl-stars": {
+    "seed": 172805738
+  },
+  "winternight-zealots": {
+    "seed": 905136847
+  },
+  "way-of-the-invisible": {
+    "seed": 403134022
+  },
+  "killing-hands-sect": {
+    "seed": 447291540
+  },
+  "tir-ghosts": {
+    "seed": 354013663
+  },
+  "synth-disco-elves": {
+    "seed": 220731494
+  },
+  "rat-shaman-leeches": {
+    "seed": 699972265
+  },
+  "ancients": {
+    "seed": 567258212
+  },
+  "humanis-cleaners": {
+    "seed": 213639522
+  },
+  "zurich-orbital-bank": {
+    "seed": 589246283
+  },
+  "pain-editor-freaks": {
+    "seed": 32767268
+  },
+  "dog-totem-adepts": {
+    "seed": 714342973
+  },
+  "monowhip-mistresses": {
+    "seed": 392324381
+  },
+  "ork-hammerfist-clan": {
+    "seed": 72974755
+  },
+  "the-spikes": {
+    "seed": 264063044
+  },
+  "deathrock-moshers": {
+    "seed": 978007360
+  },
+  "rusted-stilettos": {
+    "seed": 625837132
+  },
+  "mundane-purists": {
+    "seed": 261528902
+  },
+  "theurgist-nuns": {
+    "seed": 99502693
+  },
+  "drek-artists": {
+    "seed": 987587842
+  },
+  "t-bird-gunrunners": {
+    "seed": 533095997
+  },
+  "ascetic-adepts": {
+    "seed": 874983423
+  },
+  "evo-war-chimeras": {
+    "seed": 883264493
+  },
+  "trid-hero-vigilantes": {
+    "seed": 516180596
+  },
+  "toxic-adepts": {
+    "seed": 26053546
+  },
+  "tiger-shapeshifters": {
+    "seed": 32566904
+  },
+  "drone-riggers": {
+    "seed": 694286517
+  },
+  "drake-hybrids": {
+    "seed": 835934124
+  },
+  "shadow-deckers": {
+    "seed": 906259991
+  },
+  "sin-counterfeiters": {
+    "seed": 998095064
   }
 }
