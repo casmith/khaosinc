@@ -1,17 +1,18 @@
 // Battle sprite pipeline (needs ComfyUI on COMFY, default http://127.0.0.1:8188).
 //   node tools/sprites/make-sprites.mjs design <id...>        4 candidate designs per crew (raw/<id>/design-N.png)
 //   node tools/sprites/make-sprites.mjs frames <id> [pick]    idle/attack/hit frames from the chosen design
-//   node tools/sprites/make-sprites.mjs pack <id...>          post-process frames into src/ui/sprites/<id>.png
+//   node tools/sprites/make-sprites.mjs pack <id...>          post-process frames into src/ui/sprites/<id>.png (and the portrait)
+//   node tools/sprites/make-sprites.mjs portrait <id...>      80×80 head-and-shoulders portrait from the idle frame
 // Picks and seeds are recorded in picks.json so sheets can be regenerated.
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { upload, run, workflow, alive } from './comfy.mjs';
 import { STYLE, NEGATIVE, SPRITES, ACTION } from './crews.mjs';
 import { ANIMS, renderSkeleton } from './skeletons.mjs';
 import { decodePng, encodePng, blank } from './pngio.mjs';
-import { hashStr } from '../pixel.mjs';
+import { hashStr, rng, bayer, png } from '../pixel.mjs';
 
 const here = (p) => new URL(p, import.meta.url);
-const RAW = here('./raw/'), OUT = here('../../src/ui/sprites/'), PICKS = here('./picks.json');
+const RAW = here('./raw/'), OUT = here('../../src/ui/sprites/'), FACES = here('../../src/ui/portraits/'), PICKS = here('./picks.json');
 const picks = existsSync(PICKS) ? JSON.parse(readFileSync(PICKS, 'utf8')) : {};
 const savePicks = () => writeFileSync(PICKS, JSON.stringify(picks, null, 2) + '\n');
 export const FRAME = 128, SCALE = 8;
@@ -128,8 +129,61 @@ function pack(id) {
   console.log(`${id}: packed ${order.join(' ')}`);
 }
 
+// ---------------------------------------------------------------- portrait
+// Head and shoulders cropped from the full-res idle frame, so hire cards and the crew panel show
+// the same character as the battle view. Replaces the code-drawn portrait for that crew.
+const PW = 80;
+function backdrop(id) {
+  const r = rng(hashStr(`face-${id}`)), px = new Float32Array(PW * PW * 3);
+  const neon = [[255, 63, 164], [63, 230, 255], [255, 176, 63], [150, 255, 90], [160, 110, 255]];
+  const glows = Array.from({ length: 2 }, () => ({ x: r() * PW, y: 8 + r() * 40, rad: 10 + r() * 16, c: neon[Math.floor(r() * neon.length)] }));
+  const wins = Array.from({ length: 26 }, () => [Math.floor(r() * PW), Math.floor(r() * 55), r() < 0.7]);
+  for (let y = 0; y < PW; y++) for (let x = 0; x < PW; x++) {
+    const t = y / PW, o = (y * PW + x) * 3;
+    let c = [10 + 10 * t, 13 + 9 * t, 20 + 12 * t];
+    for (const g of glows) { const d = Math.hypot(x - g.x, y - g.y) / g.rad; if (d < 1) for (let k = 0; k < 3; k++) c[k] += g.c[k] * 0.16 * (1 - d) ** 2; }
+    const v = 1 - 0.55 * Math.min(1, Math.hypot(x - PW / 2, y - PW / 2) / (PW * 0.75));
+    for (let k = 0; k < 3; k++) px[o + k] = c[k] * v;
+  }
+  for (const [x, y, warm] of wins) { const o = (y * PW + x) * 3, c = warm ? [150, 110, 50] : [50, 130, 150]; for (let k = 0; k < 3; k++) px[o + k] = px[o + k] * 0.4 + c[k] * 0.45; }
+  return px;
+}
+function portrait(id) {
+  const im = keyBackground(decodePng(readFileSync(new URL(`${id}/idle.png`, RAW))));
+  const { width: w, height: h, data } = im, on = (x, y) => data[(y * w + x) * 4 + 3] > 128;
+  let top = h, bot = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (on(x, y)) { top = Math.min(top, y); bot = Math.max(bot, y); }
+  const fig = bot - top, side = Math.round(fig * 0.42);
+  let sx = 0, n = 0;   // centre on the head: opaque pixels in the top eighth of the figure
+  for (let y = top; y < top + fig * 0.12; y++) for (let x = 0; x < w; x++) if (on(x, y)) { sx += x; n++; }
+  const cx = n ? sx / n : w / 2, x0 = cx - side / 2, y0 = top - side * 0.1, sc = side / PW;
+  const bg = backdrop(id), out = [];
+  for (let py = 0; py < PW; py++) for (let px = 0; px < PW; px++) {
+    let a = 0, acc = [0, 0, 0], cnt = 0;
+    for (let yy = Math.floor(y0 + py * sc); yy < y0 + (py + 1) * sc; yy++) for (let xx = Math.floor(x0 + px * sc); xx < x0 + (px + 1) * sc; xx++) {
+      cnt++; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+      const i = (yy * w + xx) * 4; if (data[i + 3] > 128) { a++; for (let k = 0; k < 3; k++) acc[k] += data[i + k]; }
+    }
+    const o = (py * PW + px) * 3, solid = a > cnt * 0.5;
+    let c = solid ? acc.map((v) => v / a) : [bg[o], bg[o + 1], bg[o + 2]];
+    if (solid) { const l = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11; c = c.map((v) => (v + (l - v) * 0.15) * 0.9); }
+    out.push({ c, solid });
+  }
+  // dark outline around the figure, then 16-bit (RGB565) with an ordered dither like the other portraits
+  const px = out.map(({ c, solid }, i) => {
+    const x = i % PW, y = (i / PW) | 0;
+    if (!solid && [[-1, 0], [1, 0], [0, -1], [0, 1]].some(([dx, dy]) => out[(y + dy) * PW + x + dx]?.solid && x + dx >= 0 && x + dx < PW)) c = [10, 10, 14];
+    const d = bayer(x, y) - 0.5;
+    return c.map((v, k) => { const lv = k === 1 ? 4 : 8; return Math.max(0, Math.min(255, Math.round((v + d * lv) / lv) * lv)); });
+  });
+  mkdirSync(FACES, { recursive: true });
+  writeFileSync(new URL(`${id}.png`, FACES), png(px, PW, PW));
+  console.log(`${id}: portrait`);
+}
+
 const [cmd, ...args] = process.argv.slice(2);
-if (cmd === 'pack') args.forEach(pack);
+if (cmd === 'pack') args.forEach((id) => { pack(id); if (id !== 'generic') portrait(id); });
+else if (cmd === 'portrait') args.forEach(portrait);
 else {
   if (!(await alive())) { console.error('ComfyUI is not reachable; start it first'); process.exit(1); }
   if (cmd === 'design') for (const id of args) await design(id);

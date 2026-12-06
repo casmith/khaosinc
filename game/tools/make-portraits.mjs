@@ -1,21 +1,30 @@
 // Renders every crew portrait to src/ui/portraits/<id>.png and a contact sheet to docs/portraits.png.
 // Usage: node tools/make-portraits.mjs [id ...]
-import { mkdirSync, writeFileSync } from 'node:fs';
+// Crews with their own battle sprite get a portrait cropped from it (tools/sprites/make-sprites.mjs
+// portrait) and are skipped here unless FORCE=1; the contact sheet still shows every crew.
+import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { CREWS } from '../src/engine/data.js';
 import { SPECS } from './portrait-specs.mjs';
 import { drawPortrait } from './portrait.mjs';
 import { W, H, png } from './pixel.mjs';
+import { decodePng } from './sprites/pngio.mjs';
+
+const fromPng = (buf) => { const { data } = decodePng(buf); return Array.from({ length: W * H }, (_, i) => [data[i * 4], data[i * 4 + 1], data[i * 4 + 2]]); };
 
 const out = new URL('../src/ui/portraits/', import.meta.url);
 mkdirSync(out, { recursive: true });
 const only = process.argv.slice(2);
+const manifest = new URL('../src/ui/sprites/sprites.json', import.meta.url);
+const fromSprite = new Set(existsSync(manifest) && !process.env.FORCE ? Object.keys(JSON.parse(readFileSync(manifest, 'utf8'))) : []);
 const rendered = [];
 for (const crew of CREWS) {
   if (only.length && !only.includes(crew.id)) continue;
   const spec = SPECS[crew.id];
   if (!spec) { console.warn(`no spec for ${crew.id}`); continue; }
-  const px = drawPortrait({ id: crew.id, ...spec });
-  writeFileSync(new URL(`${crew.id}.png`, out), png(px, W, H));
+  const file = new URL(`${crew.id}.png`, out);
+  let px;
+  if (fromSprite.has(crew.id) && existsSync(file)) px = fromPng(readFileSync(file));
+  else { px = drawPortrait({ id: crew.id, ...spec }); writeFileSync(file, png(px, W, H)); }
   rendered.push(px);
 }
 

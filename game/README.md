@@ -86,6 +86,10 @@ node tools/make-portraits.mjs            # all crews
 node tools/make-portraits.mjs ancients   # just one
 ```
 
+Crews with their own battle sprite use a head-and-shoulders portrait cropped from it instead, so the
+hire cards match the battle view. `make-sprites.mjs pack` writes it, and `make-portraits.mjs` skips
+those crews (`FORCE=1` redraws them in code).
+
 Headless balance check (all-AI games):
 
 ```sh
