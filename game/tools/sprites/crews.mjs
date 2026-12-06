@@ -17,6 +17,8 @@ export const ACTION = {
 };
 
 export const SPRITES = {
+  // placeholder used by every crew that has no sheet of its own yet
+  generic: { attack: 'gun', desc: 'anonymous cyberpunk street ganger, dark gray hooded jacket, worn cargo pants, combat boots, face half-covered by a black bandana, holding a heavy pistol' },
   'prime-runners': { attack: 'gun', desc: 'street samurai shadowrunner, dark gray armored trench coat, black mirrored cyber sunglasses, short dark hair, holding a silenced heavy pistol' },
   'road-trolls': { attack: 'melee', desc: 'huge hulking troll biker with curved horns, gray warty skin, tusks, bare muscular arms, studded black leather vest, no cape, goggles on forehead, gripping a huge spiked steel club' },
   'wiccan-coven': { attack: 'magic', desc: 'street witch mage woman with auburn hair, dark green hooded robe, crystal pendant, casting a glowing green spell from her hands' },

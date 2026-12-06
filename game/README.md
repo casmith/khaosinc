@@ -92,6 +92,18 @@ Headless balance check (all-AI games):
 node tests/sim.mjs [games] [turns]
 ```
 
+## Battle sprites
+
+Full-body battle sprites are generated with a local SDXL model through ComfyUI (`tools/sprites/`): OpenPose skeletons keep the poses identical across crews, and IP-Adapter keeps each crew's look consistent across its frames. Each sheet in `src/ui/sprites/<id>.png` is a row of 128px frames (idle, two attack frames, hurt), described in `sprites.json`. Crews without their own sheet use `generic`.
+
+```
+node tools/sprites/make-sprites.mjs design <id>         # 4 candidate designs
+node tools/sprites/make-sprites.mjs frames <id> <pick>  # animation frames from the chosen design
+node tools/sprites/make-sprites.mjs pack <id>           # key, downscale, palette, outline
+```
+
+Descriptions and attack types live in `tools/sprites/crews.mjs`; picks and seeds in `picks.json`.
+
 ## Layout
 
 ```

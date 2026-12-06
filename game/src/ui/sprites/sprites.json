@@ -1,4 +1,14 @@
 {
+ "generic": {
+  "attack": "gun",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "gun-1",
+   "gun-2",
+   "hit-2"
+  ]
+ },
  "prime-runners": {
   "attack": "gun",
   "frame": 128,
