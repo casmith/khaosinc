@@ -131,47 +131,57 @@
     "seed": 625106781,
     "pick": 3
   },
-  "extracted-eggheads": {
-    "seed": 324940730
-  },
   "otaku": {
-    "seed": 564642501
+    "seed": 564642501,
+    "pick": 1
   },
   "junkyard-cyborgs": {
-    "seed": 74203299
+    "seed": 74203299,
+    "pick": 2
+  },
+  "astral-oracles": {
+    "seed": 129790104,
+    "pick": 1
+  },
+  "red-dragon-triad": {
+    "seed": 885655249,
+    "pick": 0
+  },
+  "smartlink-snipers": {
+    "seed": 354928639,
+    "pick": 1
+  },
+  "desert-wars-veterans": {
+    "seed": 146073323,
+    "pick": 0
+  },
+  "shinobi-adepts": {
+    "seed": 194369803,
+    "pick": 0
+  },
+  "trid-news-jackals": {
+    "seed": 278824196,
+    "pick": 2
+  },
+  "thermal-ghosts": {
+    "seed": 523383843,
+    "pick": 0
+  },
+  "yakuza-bakuto": {
+    "seed": 986439981,
+    "pick": 2
+  },
+  "extracted-eggheads": {
+    "seed": 324940730
   },
   "the-faces": {
     "seed": 126083499
   },
-  "astral-oracles": {
-    "seed": 129790104
-  },
-  "red-dragon-triad": {
-    "seed": 885655249
-  },
   "blade-brotherhood": {
     "seed": 227061728
   },
-  "smartlink-snipers": {
-    "seed": 354928639
-  },
-  "desert-wars-veterans": {
-    "seed": 146073323
-  },
-  "shinobi-adepts": {
-    "seed": 194369803
-  },
   "technomancers": {
     "seed": 902089617
-  },
-  "trid-news-jackals": {
-    "seed": 278824196
-  },
-  "thermal-ghosts": {
-    "seed": 523383843
-  },
-  "yakuza-bakuto": {
-    "seed": 986439981
   },
   "red-hot-nukes": {
     "seed": 206960265

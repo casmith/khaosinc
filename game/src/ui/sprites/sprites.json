@@ -1,4 +1,14 @@
 {
+ "astral-oracles": {
+  "attack": "magic",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "magic-1",
+   "magic-2",
+   "hit-2"
+  ]
+ },
  "barrens-jackals": {
   "attack": "fist",
   "frame": 128,
@@ -46,6 +56,16 @@
    "idle",
    "fist-1",
    "fist-2",
+   "hit-2"
+  ]
+ },
+ "desert-wars-veterans": {
+  "attack": "gun",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "gun-1",
+   "gun-2",
    "hit-2"
   ]
  },
@@ -129,6 +149,16 @@
    "hit-2"
   ]
  },
+ "junkyard-cyborgs": {
+  "attack": "fist",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "fist-1",
+   "fist-2",
+   "hit-2"
+  ]
+ },
  "kamikaze-burnouts": {
   "attack": "gun",
   "frame": 128,
@@ -150,6 +180,16 @@
   ]
  },
  "mafia-leg-breakers": {
+  "attack": "melee",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "melee-1",
+   "melee-2",
+   "hit-2"
+  ]
+ },
+ "otaku": {
   "attack": "melee",
   "frame": 128,
   "frames": [
@@ -199,6 +239,16 @@
    "hit-2"
   ]
  },
+ "red-dragon-triad": {
+  "attack": "melee",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "melee-1",
+   "melee-2",
+   "hit-2"
+  ]
+ },
  "road-trolls": {
   "attack": "melee",
   "frame": 128,
@@ -229,6 +279,16 @@
    "hit-2"
   ]
  },
+ "shinobi-adepts": {
+  "attack": "fist",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "fist-1",
+   "fist-2",
+   "hit-2"
+  ]
+ },
  "sinless-squatters": {
   "attack": "melee",
   "frame": 128,
@@ -246,6 +306,16 @@
    "idle",
    "melee-1",
    "melee-2",
+   "hit-2"
+  ]
+ },
+ "smartlink-snipers": {
+  "attack": "gun",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "gun-1",
+   "gun-2",
    "hit-2"
   ]
  },
@@ -269,6 +339,16 @@
    "hit-2"
   ]
  },
+ "thermal-ghosts": {
+  "attack": "melee",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "melee-1",
+   "melee-2",
+   "hit-2"
+  ]
+ },
  "toxic-shamans": {
   "attack": "magic",
   "frame": 128,
@@ -276,6 +356,16 @@
    "idle",
    "magic-1",
    "magic-2",
+   "hit-2"
+  ]
+ },
+ "trid-news-jackals": {
+  "attack": "melee",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "melee-1",
+   "melee-2",
    "hit-2"
   ]
  },
@@ -326,6 +416,16 @@
    "idle",
    "magic-1",
    "magic-2",
+   "hit-2"
+  ]
+ },
+ "yakuza-bakuto": {
+  "attack": "gun",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "gun-1",
+   "gun-2",
    "hit-2"
   ]
  }
