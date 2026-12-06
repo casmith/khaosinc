@@ -1,4 +1,14 @@
 {
+ "ancients": {
+  "attack": "gun",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "gun-1",
+   "gun-2",
+   "hit-2"
+  ]
+ },
  "ares-firewatch": {
   "attack": "gun",
   "frame": 128,
@@ -30,6 +40,16 @@
   ]
  },
  "bioware-meatheads": {
+  "attack": "fist",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "fist-1",
+   "fist-2",
+   "hit-2"
+  ]
+ },
+ "blood-magic-adepts": {
   "attack": "fist",
   "frame": 128,
   "frames": [
@@ -179,6 +199,16 @@
    "hit-2"
   ]
  },
+ "humanis-cleaners": {
+  "attack": "gun",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "gun-1",
+   "gun-2",
+   "hit-2"
+  ]
+ },
  "junkyard-cyborgs": {
   "attack": "fist",
   "frame": 128,
@@ -196,6 +226,16 @@
    "idle",
    "gun-1",
    "gun-2",
+   "hit-2"
+  ]
+ },
+ "killing-hands-sect": {
+  "attack": "fist",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "fist-1",
+   "fist-2",
    "hit-2"
   ]
  },
@@ -239,6 +279,16 @@
    "hit-2"
   ]
  },
+ "pain-editor-freaks": {
+  "attack": "melee",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "melee-1",
+   "melee-2",
+   "hit-2"
+  ]
+ },
  "prime-runners": {
   "attack": "gun",
   "frame": 128,
@@ -256,6 +306,16 @@
    "idle",
    "gun-1",
    "gun-2",
+   "hit-2"
+  ]
+ },
+ "rat-shaman-leeches": {
+  "attack": "magic",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "magic-1",
+   "magic-2",
    "hit-2"
   ]
  },
@@ -389,6 +449,16 @@
    "hit-2"
   ]
  },
+ "sons-of-sauron": {
+  "attack": "gun",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "gun-1",
+   "gun-2",
+   "hit-2"
+  ]
+ },
  "star-snitches": {
   "attack": "gun",
   "frame": 128,
@@ -419,7 +489,27 @@
    "hit-2"
   ]
  },
+ "synth-disco-elves": {
+  "attack": "magic",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "magic-1",
+   "magic-2",
+   "hit-2"
+  ]
+ },
  "thermal-ghosts": {
+  "attack": "melee",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "melee-1",
+   "melee-2",
+   "hit-2"
+  ]
+ },
+ "tir-ghosts": {
   "attack": "melee",
   "frame": 128,
   "frames": [
@@ -479,6 +569,16 @@
    "hit-2"
   ]
  },
+ "urban-brawl-stars": {
+  "attack": "melee",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "melee-1",
+   "melee-2",
+   "hit-2"
+  ]
+ },
  "vampire-elders": {
   "attack": "magic",
   "frame": 128,
@@ -499,7 +599,27 @@
    "hit-2"
   ]
  },
+ "way-of-the-invisible": {
+  "attack": "fist",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "fist-1",
+   "fist-2",
+   "hit-2"
+  ]
+ },
  "wiccan-coven": {
+  "attack": "magic",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "magic-1",
+   "magic-2",
+   "hit-2"
+  ]
+ },
+ "winternight-zealots": {
   "attack": "magic",
   "frame": 128,
   "frames": [
@@ -526,6 +646,16 @@
    "idle",
    "gun-1",
    "gun-2",
+   "hit-2"
+  ]
+ },
+ "zurich-orbital-bank": {
+  "attack": "melee",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "melee-1",
+   "melee-2",
    "hit-2"
   ]
  }

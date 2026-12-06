@@ -211,6 +211,58 @@
     "seed": 627649869,
     "pick": 0
   },
+  "blood-magic-adepts": {
+    "seed": 116733485,
+    "pick": 1
+  },
+  "sons-of-sauron": {
+    "seed": 36758755,
+    "pick": 3
+  },
+  "urban-brawl-stars": {
+    "seed": 172805738,
+    "pick": 2
+  },
+  "winternight-zealots": {
+    "seed": 905136847,
+    "pick": 3
+  },
+  "way-of-the-invisible": {
+    "seed": 403134022,
+    "pick": 0
+  },
+  "killing-hands-sect": {
+    "seed": 447291540,
+    "pick": 3
+  },
+  "tir-ghosts": {
+    "seed": 354013663,
+    "pick": 1
+  },
+  "synth-disco-elves": {
+    "seed": 220731494,
+    "pick": 2
+  },
+  "rat-shaman-leeches": {
+    "seed": 699972265,
+    "pick": 1
+  },
+  "ancients": {
+    "seed": 567258212,
+    "pick": 0
+  },
+  "humanis-cleaners": {
+    "seed": 213639522,
+    "pick": 1
+  },
+  "zurich-orbital-bank": {
+    "seed": 589246283,
+    "pick": 3
+  },
+  "pain-editor-freaks": {
+    "seed": 32767268,
+    "pick": 2
+  },
   "extracted-eggheads": {
     "seed": 324940730
   },
@@ -228,45 +280,6 @@
   },
   "salamander-burn-team": {
     "seed": 761829621
-  },
-  "blood-magic-adepts": {
-    "seed": 116733485
-  },
-  "sons-of-sauron": {
-    "seed": 36758755
-  },
-  "urban-brawl-stars": {
-    "seed": 172805738
-  },
-  "winternight-zealots": {
-    "seed": 905136847
-  },
-  "way-of-the-invisible": {
-    "seed": 403134022
-  },
-  "killing-hands-sect": {
-    "seed": 447291540
-  },
-  "tir-ghosts": {
-    "seed": 354013663
-  },
-  "synth-disco-elves": {
-    "seed": 220731494
-  },
-  "rat-shaman-leeches": {
-    "seed": 699972265
-  },
-  "ancients": {
-    "seed": 567258212
-  },
-  "humanis-cleaners": {
-    "seed": 213639522
-  },
-  "zurich-orbital-bank": {
-    "seed": 589246283
-  },
-  "pain-editor-freaks": {
-    "seed": 32767268
   },
   "dog-totem-adepts": {
     "seed": 714342973
