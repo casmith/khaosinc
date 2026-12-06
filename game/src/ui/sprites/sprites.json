@@ -1,4 +1,14 @@
 {
+ "ares-firewatch": {
+  "attack": "gun",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "gun-1",
+   "gun-2",
+   "hit-2"
+  ]
+ },
  "astral-oracles": {
   "attack": "magic",
   "frame": 128,
@@ -29,6 +39,16 @@
    "hit-2"
   ]
  },
+ "blueprint-brokers": {
+  "attack": "gun",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "gun-1",
+   "gun-2",
+   "hit-2"
+  ]
+ },
  "chip-couriers": {
   "attack": "gun",
   "frame": 128,
@@ -50,6 +70,16 @@
   ]
  },
  "chromed-psychos": {
+  "attack": "fist",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "fist-1",
+   "fist-2",
+   "hit-2"
+  ]
+ },
+ "cyberzombie-cadre": {
   "attack": "fist",
   "frame": 128,
   "frames": [
@@ -199,6 +229,16 @@
    "hit-2"
   ]
  },
+ "pain-aaa": {
+  "attack": "melee",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "melee-1",
+   "melee-2",
+   "hit-2"
+  ]
+ },
  "prime-runners": {
   "attack": "gun",
   "frame": 128,
@@ -249,6 +289,16 @@
    "hit-2"
   ]
  },
+ "red-hot-nukes": {
+  "attack": "fist",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "fist-1",
+   "fist-2",
+   "hit-2"
+  ]
+ },
  "road-trolls": {
   "attack": "melee",
   "frame": 128,
@@ -256,6 +306,16 @@
    "idle",
    "melee-1",
    "melee-2",
+   "hit-2"
+  ]
+ },
+ "saeder-krupp-raiders": {
+  "attack": "gun",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "gun-1",
+   "gun-2",
    "hit-2"
   ]
  },
@@ -299,6 +359,16 @@
    "hit-2"
   ]
  },
+ "skiptracers": {
+  "attack": "gun",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "gun-1",
+   "gun-2",
+   "hit-2"
+  ]
+ },
  "skull-smashers": {
   "attack": "melee",
   "frame": 128,
@@ -336,6 +406,16 @@
    "idle",
    "melee-1",
    "melee-2",
+   "hit-2"
+  ]
+ },
+ "surge-changelings": {
+  "attack": "fist",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "fist-1",
+   "fist-2",
    "hit-2"
   ]
  },
@@ -396,6 +476,26 @@
    "idle",
    "magic-1",
    "magic-2",
+   "hit-2"
+  ]
+ },
+ "vampire-elders": {
+  "attack": "magic",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "magic-1",
+   "magic-2",
+   "hit-2"
+  ]
+ },
+ "way-of-the-artist": {
+  "attack": "fist",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "fist-1",
+   "fist-2",
    "hit-2"
   ]
  },

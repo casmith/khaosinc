@@ -171,6 +171,46 @@
     "seed": 986439981,
     "pick": 2
   },
+  "red-hot-nukes": {
+    "seed": 206960265,
+    "pick": 2
+  },
+  "saeder-krupp-raiders": {
+    "seed": 480864079,
+    "pick": 3
+  },
+  "ares-firewatch": {
+    "seed": 487818628,
+    "pick": 1
+  },
+  "blueprint-brokers": {
+    "seed": 74819779,
+    "pick": 3
+  },
+  "skiptracers": {
+    "seed": 120244236,
+    "pick": 3
+  },
+  "pain-aaa": {
+    "seed": 351830029,
+    "pick": 0
+  },
+  "way-of-the-artist": {
+    "seed": 555154376,
+    "pick": 3
+  },
+  "cyberzombie-cadre": {
+    "seed": 967087868,
+    "pick": 3
+  },
+  "surge-changelings": {
+    "seed": 550235617,
+    "pick": 0
+  },
+  "vampire-elders": {
+    "seed": 627649869,
+    "pick": 0
+  },
   "extracted-eggheads": {
     "seed": 324940730
   },
@@ -183,41 +223,11 @@
   "technomancers": {
     "seed": 902089617
   },
-  "red-hot-nukes": {
-    "seed": 206960265
-  },
   "way-of-the-warrior": {
     "seed": 215877195
   },
   "salamander-burn-team": {
     "seed": 761829621
-  },
-  "saeder-krupp-raiders": {
-    "seed": 480864079
-  },
-  "ares-firewatch": {
-    "seed": 487818628
-  },
-  "blueprint-brokers": {
-    "seed": 74819779
-  },
-  "skiptracers": {
-    "seed": 120244236
-  },
-  "pain-aaa": {
-    "seed": 351830029
-  },
-  "way-of-the-artist": {
-    "seed": 555154376
-  },
-  "cyberzombie-cadre": {
-    "seed": 967087868
-  },
-  "surge-changelings": {
-    "seed": 550235617
-  },
-  "vampire-elders": {
-    "seed": 627649869
   },
   "blood-magic-adepts": {
     "seed": 116733485
