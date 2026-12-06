@@ -323,3 +323,24 @@ a.button:hover { border-color: var(--accent); }
 .helptable th { text-align: left; color: var(--dim); font-weight: 600; text-transform: uppercase; font-size: 11px; border-bottom: 1px solid var(--line); padding: 4px 8px 4px 0; }
 .helptable td { vertical-align: top; padding: 6px 8px 6px 0; border-bottom: 1px solid rgba(150, 185, 220, .08); }
 .helptable td:first-child { white-space: nowrap; }
+
+/* map markers: safehouse and venue search */
+.map { container-type: inline-size; }
+.tile { --mk: clamp(10px, 2.1cqw, 17px); }
+.tile .hqmark { position: absolute; top: calc(var(--mk) + 2px); left: 3px; width: calc(var(--mk) * 1.35); height: calc(var(--mk) * 1.35); z-index: 1; filter: drop-shadow(0 0 2px #000) drop-shadow(0 0 1px #000); }
+.hqmark svg { width: 100%; height: 100%; display: block; }
+.findnote .hqmark { display: inline-block; width: 16px; height: 16px; vertical-align: -3px; position: static; }
+.tile .finds { position: absolute; top: calc(var(--mk) + 2px); right: 3px; display: flex; flex-direction: column; gap: 2px; z-index: 1; }
+.vmark { display: inline-flex; align-items: center; justify-content: center; width: var(--mk, 18px); height: var(--mk, 18px); flex: none; box-shadow: 0 0 0 1px #000, 0 1px 3px rgba(0,0,0,.8); }
+.vmark svg { width: 80%; height: 80%; }
+.vmark.solid { background: var(--c); color: #05080c; }
+.vmark.hollow { background: #05080c; color: var(--c); outline: 2px solid var(--c); outline-offset: -2px; }
+.vmark svg [fill="#0b0f14"] { fill: currentColor; opacity: 0; }
+.findpanel { grid-column: 1 / -1; grid-row: 2 / -1; align-self: start; max-height: 100%; overflow-y: auto; scrollbar-width: none; }
+.findtools { margin: 6px 0 10px; gap: 6px; }
+.findlist { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.findbtn { display: flex; align-items: center; gap: 8px; text-align: left; padding: 6px 8px; --mk: 20px; opacity: .55; }
+.findbtn.on { opacity: 1; border-color: var(--accent); background: rgba(62,230,193,.08); }
+.findbtn .fname { flex: 1; }
+.findbtn .fcount { font-size: 11px; }
+.findnote { margin-top: 12px; font-size: 12px; }

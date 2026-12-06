@@ -1,6 +1,6 @@
 import './migrate.js';
 import { helpHtml } from './help.js';
-import { CREW_BY_ID, GEAR_BY_ID, SCENARIOS, TIME_LIMITS, STAT_LABELS, STATS, BOSS_COLORS, BOSS_FACES, AI_FACES } from '../engine/data.js';
+import { VENUES, CREW_BY_ID, GEAR_BY_ID, SCENARIOS, TIME_LIMITS, STAT_LABELS, STATS, BOSS_COLORS, BOSS_FACES, AI_FACES } from '../engine/data.js';
 import {
   newGame, resolveTurn, ORDERS, availableOrders, setOrder, studyOptions, buyOptions, neighbors, districtName,
   crewsIn, canSee, effective, combatRating, districtSupport, districtTolerance, venueDef, techCap, projectedIncome,
@@ -9,7 +9,7 @@ import {
 import { planAI } from '../engine/ai.js';
 import { viewFor, collectOrders, applyOrders } from '../engine/view.js';
 import { api, Session, playerName, setPlayerName, playerFace, setPlayerFace, seatFor, saveSeat, forgetSeat } from './net.js';
-import { cityMap, gearIcon, venueIcon, skyline, sfx, toggleSound, soundOn, DRONE_ICON } from './art.js';
+import { cityMap, gearIcon, venueIcon, venueMark, safehouseMark, VENUE_MARKS, skyline, sfx, toggleSound, soundOn, DRONE_ICON } from './art.js';
 import { watchFights, demoFight } from './battle.js';
 import { music, start as startMusic, next as nextTrack, prev as prevTrack, setEnabled as setMusic, setVolume, trackLabel } from './music.js';
 
@@ -32,6 +32,10 @@ let ui = { sel: null, me: 0, modal: null, expanded: {}, tab: 'sector' };
 let setup = { scenario: 'wealth', timeLimit: 52, difficulty: 1, humans: 1, pickFor: 0 };
 // Hotseat bosses (name + portrait for up to four humans), remembered between games.
 const BOSSES_KEY = 'khaos-bosses';
+// Venue search: the venue types picked in the Find tab are marked on every sector that has one.
+const FIND_KEY = 'khaos-find';
+const finding = new Set((() => { try { return JSON.parse(localStorage.getItem(FIND_KEY)) || []; } catch { return []; } })());
+const saveFind = () => localStorage.setItem(FIND_KEY, JSON.stringify([...finding]));
 const bosses = (() => {
   let saved = []; try { saved = JSON.parse(localStorage.getItem(BOSSES_KEY)) || []; } catch {}
   return [0, 1, 2, 3].map((i) => ({ name: saved[i]?.name ?? '', face: BOSS_FACES.includes(saved[i]?.face) ? saved[i].face : BOSS_FACES[i] }));
@@ -156,7 +160,7 @@ function render() {
     <div class="mapwrap"><div class="map" style="background-image:url(${cityMap(game.districts)})">${game.districts.map(renderTile).join('')}</div></div>
     <div class="side">
       ${renderTabs()}
-      ${ui.tab === 'hire' ? renderHire() : renderDistrict()}
+      ${ui.tab === 'hire' ? renderHire() : ui.tab === 'find' ? renderFind() : renderDistrict()}
     </div>
   </div>`;
   bind();
@@ -185,6 +189,8 @@ function endButton(me) {
   return `<button class="primary" id="end">End turn${local.players.filter((p) => p.human && p.alive).length > 1 ? ` (${esc(me.name)})` : ''}</button>`;
 }
 
+const homeOf = (d) => game.players.find((p) => p.home === d);
+
 function renderTile(d) {
   const owner = d.owner !== null ? game.players[d.owner] : null;
   const mine = crewsIn(game, d.id, ui.me);
@@ -205,7 +211,8 @@ function renderTile(d) {
     ${d.heart && game.scenario === 'heart' ? '<div class="heart"></div>' : ''}
     <span class="name">${districtName(d.id)}</span>
     <span class="tier">${'◆'.repeat(d.tier)}</span>
-    ${d.venues.some((v) => v.type === 'hq') ? '<span class="hq">⌂</span>' : ''}
+    ${d.venues.some((v) => v.type === 'hq') ? safehouseMark(homeOf(d.id)?.color || '#fff', `Safehouse${homeOf(d.id) ? ` of ${esc(homeOf(d.id).name)}` : ''}`) : ''}
+    ${finding.size ? `<span class="finds">${d.venues.filter((v) => finding.has(v.type)).map((v) => venueMark(v.type, esc(venueDef(v).name))).join('')}</span>` : ''}
     ${movers.length ? `<span class="arrow">${arrowFor(d.id, movers[0].order.target)}</span>` : ''}
     <div class="icons">
       ${mine.length ? `<span class="badge ${idle ? 'idle' : 'mine'}" data-drag-all="${d.id}" title="Drag to move all your crews here">${mine.length}${idle ? '?' : ''}</span>` : ''}
@@ -345,6 +352,25 @@ function renderTabs() {
   return h`<div class="tabs">
     <button data-tab="sector" class="${ui.tab === 'sector' ? 'on' : ''}">${ui.sel !== null ? `Sector ${districtName(ui.sel)}` : 'Sector'}</button>
     <button data-tab="hire" class="${ui.tab === 'hire' ? 'on' : ''}">Hire${n ? ' <span class="good">(hiring 1)</span>' : me.fires.length ? ' <span class="dim">(turning 1 away)</span>' : ''}</button>
+    <button data-tab="find" class="${ui.tab === 'find' ? 'on' : ''}">Find${finding.size ? ` <span class="good">(${finding.size})</span>` : ''}</button>
+  </div>`;
+}
+
+// Find: toggle venue types to mark them on the map, like the original's site search. Counts are for
+// the whole city; "yours" counts the ones you control.
+function renderFind() {
+  const count = {}, mine = {};
+  for (const d of game.districts) for (const v of d.venues) {
+    count[v.type] = (count[v.type] || 0) + 1;
+    if (d.owner === ui.me && v.owned) mine[v.type] = (mine[v.type] || 0) + 1;
+  }
+  const types = [...VENUES].sort((a, b) => a.name.localeCompare(b.name));
+  return h`<div class="findpanel">
+    <div class="row findtools"><span class="dim">Mark venues on the map. Your picks stay on while you play.</span><span class="spacer"></span>
+      <button class="small" data-find-all>All</button><button class="small" data-find-none ${finding.size ? '' : 'disabled'}>None</button></div>
+    <div class="findlist">${types.map((v) => `<button class="findbtn ${finding.has(v.id) ? 'on' : ''}" data-find="${v.id}">
+      ${venueMark(v.id)}<span class="fname">${esc(v.name)}</span><span class="dim fcount">${count[v.id] || 0}${mine[v.id] ? ` · <span class="good">${mine[v.id]} yours</span>` : ''}</span></button>`).join('')}</div>
+    <div class="dim findnote">${safehouseMark('#fff')} Safehouses are always marked, in their boss's colour.</div>
   </div>`;
 }
 
@@ -477,6 +503,9 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drag.activ
 function bind() {
   app.querySelectorAll('[data-d]').forEach((el) => (el.onclick = () => { if (drag.justDropped) return; ui.sel = +el.dataset.d; ui.tab = 'sector'; render(); }));
   app.querySelectorAll('[data-tab]').forEach((el) => (el.onclick = () => { ui.tab = el.dataset.tab; render(); }));
+  app.querySelectorAll('[data-find]').forEach((el) => (el.onclick = () => { const t = el.dataset.find; finding.has(t) ? finding.delete(t) : finding.add(t); saveFind(); render(); }));
+  app.querySelector('[data-find-all]')?.addEventListener('click', () => { VENUES.forEach((v) => finding.add(v.id)); saveFind(); render(); });
+  app.querySelector('[data-find-none]')?.addEventListener('click', () => { finding.clear(); saveFind(); render(); });
   if (!locked()) {
     app.querySelectorAll('[data-hire-drag]').forEach((el) => el.addEventListener('pointerdown', (e) => dragDown(e, [], true, +el.dataset.hireDrag)));
     app.querySelectorAll('[data-drag]').forEach((el) => el.addEventListener('pointerdown', (e) => dragDown(e, [+el.dataset.drag], true)));

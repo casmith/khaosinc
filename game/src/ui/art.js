@@ -224,6 +224,25 @@ const VENUE_ICONS = {
 };
 export const venueIcon = (type) => `<svg viewBox="0 0 24 24" class="ico">${VENUE_ICONS[type] || VENUE_ICONS.offices}</svg>`;
 
+// Map search markers. Each venue gets a hue and a style (solid chip with a dark glyph, or a dark chip
+// with a coloured glyph and border), so all 21 stay tellable apart when every one is switched on.
+// No two venues share both; same-hue pairs have very different glyphs.
+const HUES = { red: '#ff4d4d', orange: '#ff9a2e', yellow: '#ffe14d', lime: '#b8ff3a', green: '#3fd16b', cyan: '#3fe0ff',
+  blue: '#5b8cff', violet: '#b47cff', magenta: '#ff3dcf', pink: '#ff9ccf', white: '#f2f5f8' };
+export const VENUE_MARKS = {
+  boxing: ['red', 1], broadcast: ['orange', 1], exchange: ['yellow', 1], lab: ['lime', 1], gardens: ['green', 1], aquarium: ['cyan', 1],
+  college: ['blue', 1], shrine: ['violet', 1], arena: ['magenta', 1], clinic: ['pink', 1], infirmary: ['white', 1],
+  incinerator: ['red', 0], workshop: ['orange', 0], casino: ['yellow', 0], smuggler: ['lime', 0], lot: ['green', 0], pier: ['cyan', 0],
+  offices: ['blue', 0], towers: ['violet', 0], dive: ['magenta', 0], tenements: ['white', 0],
+};
+export const venueColor = (type) => HUES[VENUE_MARKS[type]?.[0]] || '#fff';
+export const venueMark = (type, title = '') => {
+  const [hue, solid] = VENUE_MARKS[type] || ['white', 1], c = HUES[hue];
+  return `<span class="vmark ${solid ? 'solid' : 'hollow'}" style="--c:${c}" title="${title}"><svg viewBox="0 0 24 24">${VENUE_ICONS[type] || ''}</svg></span>`;
+};
+// The safehouse marker: a bold house in the boss's colour on a dark plate.
+export const safehouseMark = (color, title = 'Safehouse') => `<span class="hqmark" style="--c:${color}" title="${title}"><svg viewBox="0 0 24 24"><path d="M12 2.5L1.5 11.5h3V21.5h15V11.5h3z" fill="var(--c)" stroke="#05080c" stroke-width="1.5" stroke-linejoin="miter"/><rect x="9.5" y="14" width="5" height="7.5" fill="#05080c"/></svg></span>`;
+
 // ---------------- title skyline ----------------
 export function skyline() {
   const r = rngFrom(20710101);
