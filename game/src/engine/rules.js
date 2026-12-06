@@ -1,6 +1,6 @@
 import {
   STATS, CREWS, CREW_BY_ID, UNHIREABLE, GEAR, GEAR_BY_ID, WEAPON_TYPES, SLOT_OF,
-  VENUES, VENUE_BY_ID, HQ_VENUE, SWEEP_WEIGHTS, BOSS_NAMES, BOSS_COLORS,
+  VENUES, VENUE_BY_ID, HQ_VENUE, SWEEP_WEIGHTS, BOSS_NAMES, BOSS_COLORS, BOSS_FACES, AI_FACES,
 } from './data.js';
 import { roll, chance, pick, shuffle } from './rng.js';
 
@@ -65,7 +65,7 @@ const START_SPOTS = [idx(1, 1), idx(6, 1), idx(1, 6), idx(6, 6), idx(0, 3), idx(
 const HEART = [idx(3, 3), idx(4, 3), idx(3, 4), idx(4, 4)];
 
 // ---------- setup ----------
-export function newGame({ seed = Date.now() | 0, scenario = 'wealth', timeLimit = 52, difficulty = 1, humans = 1, playerCount = 6, names = [] } = {}) {
+export function newGame({ seed = Date.now() | 0, scenario = 'wealth', timeLimit = 52, difficulty = 1, humans = 1, playerCount = 6, names = [], faces = [], ai = null } = {}) {
   const game = {
     version: 1, rng: seed | 0, seed, turn: 1, scenario, timeLimit, difficulty,
     over: false, winner: null, players: [], districts: [], crews: [], nextCrewId: 1,
@@ -86,13 +86,24 @@ export function newGame({ seed = Date.now() | 0, scenario = 'wealth', timeLimit 
     });
   }
 
+  // Portraits: humans keep the face they picked (if valid and not already taken), AI bosses draw robots.
+  const isHuman = (p) => (ai ? !ai[p] : p < humans);
+  const taken = new Set();
+  const humanFace = (p) => {
+    const f = BOSS_FACES.includes(faces[p]) && !taken.has(faces[p]) ? faces[p] : BOSS_FACES.find((x) => !taken.has(x));
+    taken.add(f); return f;
+  };
+  const robots = shuffle(game, AI_FACES);
+  const faceOf = Array.from({ length: playerCount }, (_, p) => (isHuman(p) ? humanFace(p) : null));
+  for (let p = 0, r = 0; p < playerCount; p++) if (!faceOf[p]) faceOf[p] = robots[r++ % robots.length];
+
   for (let p = 0; p < playerCount; p++) {
     const d = game.districts[spots[p]];
     d.owner = p; d.startSpot = true;
     d.venues[0] = { type: 'hq', resist: 0, owned: true };
     game.players.push({
-      id: p, name: names[p] || (p < humans ? (p === 0 ? 'You' : `Player ${p + 1}`) : BOSS_NAMES[p]),
-      color: BOSS_COLORS[p], human: p < humans, alive: true, cash: TUNING.startCash,
+      id: p, name: names[p] || (isHuman(p) ? (p === 0 ? 'You' : `Player ${p + 1}`) : BOSS_NAMES[p]),
+      color: BOSS_COLORS[p], face: faceOf[p], human: isHuman(p), alive: true, cash: TUNING.startCash,
       known: Object.fromEntries(GEAR.filter((g) => g.study === 0).map((g) => [g.id, true])),
       study: {}, hirePool: [], hires: [], fires: [], points: 0, home: spots[p],
       stats: { earned: 0, spent: 0, damage: 0, casualties: 0, takeovers: 0, hides: 0 },

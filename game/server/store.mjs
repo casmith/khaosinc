@@ -63,6 +63,8 @@ export function openStore(dataDir) {
     CREATE INDEX IF NOT EXISTS chat_game ON chat(game_id, id);
     CREATE INDEX IF NOT EXISTS seats_key ON seats(key_hash);
   `);
+  // Added after the first release: the portrait a human seat picked.
+  if (!db.prepare('PRAGMA table_info(seats)').all().some((c) => c.name === 'face')) db.exec('ALTER TABLE seats ADD COLUMN face TEXT');
 
   const q = (sql) => db.prepare(sql);
   const s = {
@@ -85,9 +87,9 @@ export function openStore(dataDir) {
     listHistory: q('SELECT turn FROM turn_history WHERE game_id = ? ORDER BY turn DESC'),
     getHistory: q('SELECT state FROM turn_history WHERE game_id = ? AND turn = ?'),
     dropHistoryAfter: q('DELETE FROM turn_history WHERE game_id = ? AND turn > ?'),
-    upsertSeat: q(`INSERT INTO seats (game_id, seat, type, name, token_hash, key_hash, caretaker) VALUES (?, ?, ?, ?, ?, ?, ?)
+    upsertSeat: q(`INSERT INTO seats (game_id, seat, type, name, token_hash, key_hash, caretaker, face) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                    ON CONFLICT(game_id, seat) DO UPDATE SET type = excluded.type, name = excluded.name,
-                   token_hash = excluded.token_hash, key_hash = excluded.key_hash, caretaker = excluded.caretaker`),
+                   token_hash = excluded.token_hash, key_hash = excluded.key_hash, caretaker = excluded.caretaker, face = excluded.face`),
     getSeats: q('SELECT * FROM seats WHERE game_id = ? ORDER BY seat'),
     upsertDraft: q(`INSERT INTO drafts (game_id, seat, turn, orders, done) VALUES (?, ?, ?, ?, ?)
                     ON CONFLICT(game_id, seat) DO UPDATE SET turn = excluded.turn, orders = excluded.orders, done = excluded.done`),

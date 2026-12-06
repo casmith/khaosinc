@@ -282,3 +282,21 @@ a.button:hover { border-color: var(--accent); }
 .vinfo b { font-size: 13px; }
 .vinfo .fx { font-size: 11px; color: var(--dim); margin-top: 2px; }
 .badge.hiring { background: rgba(5, 10, 14, .75); color: var(--good); box-shadow: inset 0 0 0 1px var(--good); }
+
+/* boss portraits */
+.boss-face { border-radius: 4px; image-rendering: pixelated; flex: none; }
+.bosspick { display: flex; flex-direction: column; gap: 12px; margin-bottom: 22px; }
+.bossslots { display: flex; gap: 10px; }
+.bslot { display: flex; flex-direction: column; gap: 6px; align-items: center; padding: 8px; border-radius: 8px; background: var(--panel2); border: 2px solid transparent; cursor: pointer; }
+.bslot.on { border-color: var(--accent); }
+.bslot .boss-face { width: 96px; height: 96px; border-radius: 6px; }
+.bslot input { width: 110px; text-align: center; }
+.facegrid { display: grid; grid-template-columns: repeat(8, auto); gap: 6px; justify-content: start; }
+.facegrid.small { grid-template-columns: repeat(16, auto); }
+.facegrid .face { position: relative; padding: 2px; border-radius: 6px; border: 2px solid transparent; background: var(--panel2); line-height: 0; }
+.facegrid .face.on { border-color: var(--accent); }
+.facegrid .face.taken { opacity: .45; }
+.facegrid .face:hover { border-color: var(--line); opacity: 1; }
+.facegrid .face.on:hover { border-color: var(--accent); }
+.facegrid .who { position: absolute; right: 2px; bottom: 2px; font-size: 10px; line-height: 1; padding: 2px 4px; border-radius: 4px; background: rgba(5, 8, 12, .85); color: var(--text); }
+.noface { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 4px; background: var(--panel2); color: var(--dim); font-size: 11px; }

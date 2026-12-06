@@ -116,7 +116,7 @@ export function viewFor(game, p) {
     difficulty: game.difficulty, over, winner: game.winner, me: p,
     players: game.players.map((pl) => {
       if (pl.id === p || over) return { ...clone(pl), rank: r[pl.id] };
-      return { id: pl.id, name: pl.name, color: pl.color, human: pl.human, alive: pl.alive, home: pl.home, rank: r[pl.id] };
+      return { id: pl.id, name: pl.name, color: pl.color, face: pl.face, human: pl.human, alive: pl.alive, home: pl.home, rank: r[pl.id] };
     }),
     districts: game.districts.map((d) => {
       const copy = clone(d);

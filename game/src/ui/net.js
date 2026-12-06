@@ -16,6 +16,8 @@ export function playerKey() {
 
 export const playerName = () => localStorage.getItem(NAME) || '';
 export const setPlayerName = (n) => localStorage.setItem(NAME, String(n).slice(0, 20));
+export const playerFace = () => localStorage.getItem('blacktide-face') || '';
+export const setPlayerFace = (f) => localStorage.setItem('blacktide-face', f);
 
 const seats = () => JSON.parse(localStorage.getItem(SEATS) || '{}');
 export const seatFor = (gameId) => seats()[gameId] || null;

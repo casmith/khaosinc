@@ -1,0 +1,90 @@
+{
+  "ai-chrome": {
+    "seed": 286261482,
+    "pick": 2
+  },
+  "ai-cracked": {
+    "seed": 605000231,
+    "pick": 1
+  },
+  "ai-doll": {
+    "seed": 905523353,
+    "pick": 2
+  },
+  "ai-drone": {
+    "seed": 486927650,
+    "pick": 1
+  },
+  "ai-screen": {
+    "seed": 824003748,
+    "pick": 3
+  },
+  "ai-skull": {
+    "seed": 760580137,
+    "pick": 1
+  },
+  "brawler": {
+    "seed": 529207374,
+    "pick": 1
+  },
+  "captain": {
+    "seed": 339782941,
+    "pick": 2
+  },
+  "decker": {
+    "seed": 433282257,
+    "pick": 2
+  },
+  "don": {
+    "seed": 173133248,
+    "pick": 1
+  },
+  "enforcer": {
+    "seed": 468931423,
+    "pick": 3
+  },
+  "exec": {
+    "seed": 944780278,
+    "pick": 1
+  },
+  "fixer": {
+    "seed": 278336233,
+    "pick": 2
+  },
+  "ganger": {
+    "seed": 748741427,
+    "pick": 2
+  },
+  "kingpin": {
+    "seed": 23104015,
+    "pick": 3
+  },
+  "mage": {
+    "seed": 181517461,
+    "pick": 1
+  },
+  "masked": {
+    "seed": 910831078,
+    "pick": 0
+  },
+  "matriarch": {
+    "seed": 325503730,
+    "pick": 1
+  },
+  "rigger": {
+    "seed": 808090643,
+    "pick": 1
+  },
+  "samurai": {
+    "seed": 213563911,
+    "pick": 2
+  },
+  "shaman": {
+    "seed": 993824981,
+    "pick": 1
+  },
+  "smith": {
+    "seed": 746511398,
+    "pick": 3
+  }
+}

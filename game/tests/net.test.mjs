@@ -189,3 +189,20 @@ test('live events stream (SSE)', async () => {
   await until((t) => (t.match(/event: meta/g) || []).length >= 3 && t.includes('"B"'));
   ctrl.abort();
 });
+
+test('portraits: players keep their pick, clashes fall back, AI bosses get robots', async () => {
+  const a = new Bot('Ana'), b = new Bot('Bo'), c = new Bot('Cy');
+  await a.call('POST', '/api/games', { playerName: a.name, face: 'mage', humanSeats: 3 }).then((r) => Object.assign(a, { gameId: r.gameId, token: r.token, seat: r.seat }));
+  await b.call('POST', `/api/games/${a.gameId}/join`, { playerName: b.name, face: 'mage' }).then((r) => Object.assign(b, { gameId: a.gameId, token: r.token, seat: r.seat }));
+  await c.call('POST', `/api/games/${a.gameId}/join`, { playerName: c.name, face: 'ai-chrome' }).then((r) => Object.assign(c, { gameId: a.gameId, token: r.token, seat: r.seat }));
+  let meta = (await a.state()).meta;
+  const faces = meta.seats.filter((s) => s.type === 'human').map((s) => s.face);
+  assert.equal(faces[0], 'mage');
+  assert.notEqual(faces[1], 'mage');                     // taken: falls back to a free portrait
+  assert.ok(faces[2] && !faces[2].startsWith('ai-'));    // robots are AI-only
+  assert.equal(new Set(faces).size, 3);
+  await a.call('POST', `/api/games/${a.gameId}/start`, {});
+  const view = (await a.state()).view;
+  assert.deepEqual(view.players.slice(0, 3).map((p) => p.face), faces);
+  assert.ok(view.players.slice(3).every((p) => p.face.startsWith('ai-')));
+});

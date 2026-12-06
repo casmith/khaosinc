@@ -117,6 +117,19 @@ Battle sounds are set per crew in `src/ui/crew-sounds.js`. Each event (windup, a
 fall) is a built-in synth effect name or an audio file under `src/ui/sounds/`; crews fall back to the
 defaults for their attack type.
 
+## Boss portraits
+
+Players pick a portrait (and name) on the setup screen, or in the multiplayer lobby. There are 16
+player portraits (`BOSS_FACES` in `src/engine/data.js`) and 6 robotic ones (`AI_FACES`) that only AI
+bosses get, so rivals never take a portrait a player wants. Online, the server keeps portraits unique.
+They're 128×128 scenes in `src/ui/bosses/`, from the same ComfyUI setup:
+
+```sh
+node tools/bosses/make-bosses.mjs design [id...]    # 4 candidates per portrait (all if none given)
+node tools/bosses/make-bosses.mjs sheet             # tools/bosses/raw/candidates.png
+node tools/bosses/make-bosses.mjs pack <id> [pick]  # pixelate candidate 0-3 into src/ui/bosses/
+```
+
 ## Venue art
 
 Each venue has a 152×96 pixel scene in `src/ui/venues/<id>.png`, shown in the district panel (the

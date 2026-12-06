@@ -3,7 +3,7 @@ import { randomBytes, createHash, scryptSync, timingSafeEqual } from 'node:crypt
 import { newGame, resolveTurn } from '../src/engine/rules.js';
 import { planAI } from '../src/engine/ai.js';
 import { applyOrders, viewFor } from '../src/engine/view.js';
-import { SCENARIOS, TIME_LIMITS, BOSS_NAMES } from '../src/engine/data.js';
+import { SCENARIOS, TIME_LIMITS, BOSS_NAMES, BOSS_FACES } from '../src/engine/data.js';
 import { HISTORY_KEEP } from './store.mjs';
 
 export const sha256 = (s) => createHash('sha256').update(String(s)).digest('hex');
@@ -29,6 +29,7 @@ export function checkPassword(pw, stored) {
   return want.length === got.length && timingSafeEqual(want, got);
 }
 
+const cleanFace = (f) => (BOSS_FACES.includes(f) ? f : null);
 const cleanName = (s, fallback) => (String(s ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 20) || fallback);
 
 export class Rooms {
@@ -66,7 +67,7 @@ export class Rooms {
         const human = i < settings.humanSeats;
         this.store.s.upsertSeat.run(id, i, human ? 'human' : 'ai',
           i === 0 ? cleanName(opts.playerName, 'Host') : human ? null : BOSS_NAMES[i],
-          i === 0 ? sha256(t) : null, i === 0 ? keyHash : null, 0);
+          i === 0 ? sha256(t) : null, i === 0 ? keyHash : null, 0, i === 0 ? cleanFace(opts.face) : null);
       }
     });
     this.log(`game ${id} created`);
@@ -114,7 +115,7 @@ export class Rooms {
         g.over ? 'over' : 'paused', seat, pw ? hashPassword(pw) : null, now, now);
       for (const s of seats) {
         const mine = s.seat === seat;
-        this.store.s.upsertSeat.run(id, s.seat, s.type, s.name, mine ? sha256(t) : null, mine ? keyHash : null, s.type === 'human' && !mine ? 1 : 0);
+        this.store.s.upsertSeat.run(id, s.seat, s.type, s.name, mine ? sha256(t) : null, mine ? keyHash : null, s.type === 'human' && !mine ? 1 : 0, g.players[s.seat]?.face ?? null);
       }
       const json = JSON.stringify(g);
       this.store.s.saveState.run(id, g.turn, json);
@@ -165,7 +166,7 @@ class Room {
 
   saveSeat(i) {
     const s = this.seats[i];
-    this.store.s.upsertSeat.run(this.id, i, s.type, s.name, s.token_hash, s.key_hash, s.caretaker ? 1 : 0);
+    this.store.s.upsertSeat.run(this.id, i, s.type, s.name, s.token_hash, s.key_hash, s.caretaker ? 1 : 0, s.face ?? null);
   }
 
   // ---- auth ----
@@ -204,7 +205,7 @@ class Room {
     return out;
   }
 
-  join({ password, playerName }, keyHash) {
+  join({ password, playerName, face }, keyHash) {
     // Already seated (same browser identity)? Re-issue a token for that seat; no password needed.
     const mine = this.seats.find((s) => s.key_hash && s.key_hash === keyHash);
     if (mine) {
@@ -220,7 +221,12 @@ class Room {
     if (!seat) throw forbid(this.status === 'lobby' ? 'Game is full' : 'No open seats in this game');
     const t = token();
     const keepName = this.status !== 'lobby' && seat.name;
-    Object.assign(seat, { name: keepName || cleanName(playerName, `Player ${seat.seat + 1}`), token_hash: sha256(t), key_hash: keyHash, caretaker: false });
+    // Portraits are unique: a face another seat already has falls back to the first free one.
+    const used = new Set(this.seats.filter((s) => s !== seat && s.type === 'human' && s.token_hash).map((s) => s.face));
+    const want = cleanFace(face);
+    const pickFace = want && !used.has(want) ? want : BOSS_FACES.find((f) => !used.has(f));
+    Object.assign(seat, { name: keepName || cleanName(playerName, `Player ${seat.seat + 1}`), face: this.status !== 'lobby' && seat.face ? seat.face : pickFace,
+      token_hash: sha256(t), key_hash: keyHash, caretaker: false });
     this.saveSeat(seat.seat);
     this.touch();
     this.broadcastMeta();
@@ -230,7 +236,7 @@ class Room {
   leave(seat) {
     if (this.status !== 'lobby') throw forbid('Use Save & close or hand your seat to the AI instead');
     if (seat === this.hostSeat) { this.rooms.remove(this.id); return; }
-    Object.assign(this.seats[seat], { name: null, token_hash: null, key_hash: null });
+    Object.assign(this.seats[seat], { name: null, face: null, token_hash: null, key_hash: null });
     this.saveSeat(seat);
     this.closeSeat(seat, 'left');
     this.broadcastMeta();
@@ -241,8 +247,8 @@ class Room {
     if (!Number.isInteger(seat) || seat < 0 || seat >= SEATS || seat === this.hostSeat) throw bad('Bad seat');
     if (!['human', 'ai'].includes(type)) throw bad('Bad seat type');
     const s = this.seats[seat];
-    if (type === 'ai') { this.closeSeat(seat, 'kicked'); Object.assign(s, { type, name: BOSS_NAMES[seat], token_hash: null, key_hash: null }); }
-    else Object.assign(s, { type, name: null, token_hash: null, key_hash: null });
+    if (type === 'ai') { this.closeSeat(seat, 'kicked'); Object.assign(s, { type, name: BOSS_NAMES[seat], face: null, token_hash: null, key_hash: null }); }
+    else Object.assign(s, { type, name: null, face: null, token_hash: null, key_hash: null });
     this.saveSeat(seat);
     this.broadcastMeta();
   }
@@ -252,7 +258,7 @@ class Room {
     const s = this.seats[seat];
     this.closeSeat(seat, 'kicked');
     s.token_hash = null; s.key_hash = null;
-    if (this.status === 'lobby') s.name = null;
+    if (this.status === 'lobby') { s.name = null; s.face = null; }
     else s.caretaker = true; // in-game seats go to the AI caretaker
     this.saveSeat(seat);
     this.broadcastMeta();
@@ -267,9 +273,10 @@ class Room {
     });
     const g = newGame({
       seed: randomBytes(4).readInt32LE(0), scenario: this.settings.scenario, timeLimit: this.settings.timeLimit,
-      difficulty: this.settings.difficulty, humans: 0, names: this.seats.map((s) => s.name),
+      difficulty: this.settings.difficulty, names: this.seats.map((s) => s.name),
+      faces: this.seats.map((s) => s.face), ai: this.seats.map((s) => s.type !== 'human'),
     });
-    g.players.forEach((p, i) => { p.human = this.seats[i].type === 'human'; });
+    g.players.forEach((p, i) => { this.seats[i].face = p.face; this.saveSeat(i); });
     this.game = g;
     this.saveState(true);
     this.setStatus('playing');
@@ -388,7 +395,7 @@ class Room {
       settings: this.settings, locked: !!this.row.password_hash, turn: this.game?.turn ?? null,
       deadline: this.deadline, me: forSeat,
       seats: this.seats.map((s) => ({
-        seat: s.seat, type: s.type, name: s.name, claimed: !!s.token_hash, caretaker: s.caretaker,
+        seat: s.seat, type: s.type, name: s.name, face: s.face ?? null, claimed: !!s.token_hash, caretaker: s.caretaker,
         online: online.has(s.seat), done: !!this.drafts.get(s.seat)?.done,
         alive: this.game ? !!this.game.players[s.seat]?.alive : true,
       })),

@@ -1,4 +1,4 @@
-import { CREW_BY_ID, GEAR_BY_ID, SCENARIOS, TIME_LIMITS, STAT_LABELS, STATS, BOSS_COLORS } from '../engine/data.js';
+import { CREW_BY_ID, GEAR_BY_ID, SCENARIOS, TIME_LIMITS, STAT_LABELS, STATS, BOSS_COLORS, BOSS_FACES, AI_FACES } from '../engine/data.js';
 import {
   newGame, resolveTurn, ORDERS, availableOrders, setOrder, studyOptions, buyOptions, neighbors, districtName,
   crewsIn, canSee, effective, combatRating, districtSupport, districtTolerance, venueDef, techCap, projectedIncome,
@@ -6,14 +6,18 @@ import {
 } from '../engine/rules.js';
 import { planAI } from '../engine/ai.js';
 import { viewFor, collectOrders, applyOrders } from '../engine/view.js';
-import { api, Session, playerName, setPlayerName, seatFor, saveSeat, forgetSeat } from './net.js';
-import { cityMap, portrait, gearIcon, venueIcon, skyline, sfx, toggleSound, soundOn, DRONE_ICON } from './art.js';
+import { api, Session, playerName, setPlayerName, playerFace, setPlayerFace, seatFor, saveSeat, forgetSeat } from './net.js';
+import { cityMap, gearIcon, venueIcon, skyline, sfx, toggleSound, soundOn, DRONE_ICON } from './art.js';
 import { watchFights, demoFight } from './battle.js';
 import { music, start as startMusic, next as nextTrack, prev as prevTrack, setEnabled as setMusic, setVolume, trackLabel } from './music.js';
 
 // Crew portraits are 80×80 pixel art from tools/make-portraits.mjs; integer sizes keep them crisp.
 const crewFace = (type, size = 40) => `<img class="portrait crew-face ${size % 80 === 0 ? 'crisp' : ''}" src="src/ui/portraits/${type}.png" width="${size}" height="${size}" alt="${esc(CREW_BY_ID[type]?.name || '')}" loading="lazy" onerror="this.style.visibility='hidden'">`;
-const bossFace = (p, size = 22) => portrait(`boss-${p.id}-${p.name}`, {}, size);
+// Boss portraits are 128×128 pixel art from tools/bosses/make-bosses.mjs. Saves from before portraits
+// existed have no face: humans get the player portraits in seat order, AI bosses the robots.
+const faceOf = (p) => p.face || (p.human ? BOSS_FACES[p.id % BOSS_FACES.length] : AI_FACES[p.id % AI_FACES.length]);
+const faceImg = (face, size = 22, cls = '') => `<img class="portrait boss-face ${cls}" src="src/ui/bosses/${face}.png" width="${size}" height="${size}" alt="">`;
+const bossFace = (p, size = 28) => faceImg(faceOf(p), size);
 
 const app = document.getElementById('app');
 const SAVE_KEY = 'blacktide-save';
@@ -23,7 +27,31 @@ let local = null;   // full engine state in local/hotseat mode
 let net = null;     // { session, meta, chat, unread, sentDraft } in multiplayer mode
 let screen = 'setup'; // setup | lobby | waiting | paused | game
 let ui = { sel: null, me: 0, modal: null, expanded: {}, tab: 'sector' };
-let setup = { scenario: 'wealth', timeLimit: 52, difficulty: 1, humans: 1 };
+let setup = { scenario: 'wealth', timeLimit: 52, difficulty: 1, humans: 1, pickFor: 0 };
+// Hotseat bosses (name + portrait for up to four humans), remembered between games.
+const BOSSES_KEY = 'blacktide-bosses';
+const bosses = (() => {
+  let saved = []; try { saved = JSON.parse(localStorage.getItem(BOSSES_KEY)) || []; } catch {}
+  return [0, 1, 2, 3].map((i) => ({ name: saved[i]?.name ?? '', face: BOSS_FACES.includes(saved[i]?.face) ? saved[i].face : BOSS_FACES[i] }));
+})();
+const saveBosses = () => localStorage.setItem(BOSSES_KEY, JSON.stringify(bosses));
+const bossName = (i) => bosses[i].name.trim() || (i === 0 ? 'You' : `Player ${i + 1}`);
+
+function renderBossPicker() {
+  const n = setup.humans, cur = Math.min(setup.pickFor, n - 1);
+  const owner = (f) => bosses.slice(0, n).findIndex((b) => b.face === f);
+  return h`<h3>${n > 1 ? 'Bosses' : 'Your boss'}</h3>
+    <div class="bosspick">
+      <div class="bossslots">${bosses.slice(0, n).map((b, i) => h`
+        <div class="bslot ${i === cur ? 'on' : ''}" data-bslot="${i}">
+          ${faceImg(b.face, 96)}
+          <input data-bname="${i}" maxlength="20" value="${esc(b.name)}" placeholder="${i === 0 ? 'Your name' : `Player ${i + 1}`}">
+        </div>`).join('')}</div>
+      <div class="facegrid">${BOSS_FACES.map((f) => { const o = owner(f); return h`
+        <button class="face ${o === cur ? 'on' : ''} ${o >= 0 && o !== cur ? 'taken' : ''}" data-face="${f}" title="${o >= 0 && o !== cur ? `Taken by ${esc(bossName(o))}; click to swap` : 'Pick this portrait'}">
+          ${faceImg(f, 64)}${o >= 0 && n > 1 ? `<span class="who">${o + 1}</span>` : ''}</button>`; }).join('')}</div>
+    </div>`;
+}
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const h = (strings, ...vals) => strings.reduce((a, s, i) => a + s + (i < vals.length ? vals[i] : ''), '');
@@ -48,10 +76,11 @@ function renderSetup() {
       <h3 style="margin:0">Rivals</h3>
       ${['Pushover', 'Hustler', 'Kingpin', 'Psychopath'].map((n, i) => h`<button class="${setup.difficulty === i ? 'primary' : ''}" data-diff="${i}">${n}</button>`).join('')}
     </div>
-    <div class="row" style="margin-bottom:24px">
+    <div class="row" style="margin-bottom:16px">
       <h3 style="margin:0">Human players (hotseat)</h3>
       ${[1, 2, 3, 4].map((n) => h`<button class="${setup.humans === n ? 'primary' : ''}" data-hum="${n}">${n}</button>`).join('')}
     </div>
+    ${renderBossPicker()}
     <div class="row">
       <button class="primary" id="start">Take the city</button>
       <button id="mp">Multiplayer</button>
@@ -63,10 +92,23 @@ function renderSetup() {
   app.querySelectorAll('[data-scn]').forEach((b) => (b.onclick = () => { setup.scenario = b.dataset.scn; renderSetup(); }));
   app.querySelectorAll('[data-tl]').forEach((b) => (b.onclick = () => { setup.timeLimit = +b.dataset.tl; renderSetup(); }));
   app.querySelectorAll('[data-diff]').forEach((b) => (b.onclick = () => { setup.difficulty = +b.dataset.diff; renderSetup(); }));
-  app.querySelectorAll('[data-hum]').forEach((b) => (b.onclick = () => { setup.humans = +b.dataset.hum; renderSetup(); }));
+  app.querySelectorAll('[data-hum]').forEach((b) => (b.onclick = () => { setup.humans = +b.dataset.hum; setup.pickFor = Math.min(setup.pickFor, setup.humans - 1); renderSetup(); }));
+  app.querySelectorAll('[data-bslot]').forEach((el) => el.addEventListener('click', (e) => { if (e.target.tagName === 'INPUT') return; setup.pickFor = +el.dataset.bslot; renderSetup(); }));
+  app.querySelectorAll('[data-bname]').forEach((el) => {
+    el.oninput = () => { bosses[+el.dataset.bname].name = el.value; saveBosses(); };
+    el.onfocus = () => { if (setup.pickFor !== +el.dataset.bname) { setup.pickFor = +el.dataset.bname; app.querySelectorAll('[data-bslot]').forEach((s) => s.classList.toggle('on', +s.dataset.bslot === setup.pickFor)); } };
+  });
+  app.querySelectorAll('[data-face]').forEach((b) => (b.onclick = () => {
+    const i = Math.min(setup.pickFor, setup.humans - 1), f = b.dataset.face;
+    const other = bosses.slice(0, setup.humans).findIndex((x, j) => j !== i && x.face === f);
+    if (other >= 0) bosses[other].face = bosses[i].face;   // swap with whoever had it
+    bosses[i].face = f;
+    saveBosses(); sfx.click?.(); renderSetup();
+  }));
   app.querySelector('#start').onclick = () => {
     startMusic();
-    local = newGame({ ...setup, seed: (Math.random() * 2 ** 31) | 0 });
+    const humans = bosses.slice(0, setup.humans);
+    local = newGame({ ...setup, names: humans.map((b, i) => bossName(i)), faces: humans.map((b) => b.face), seed: (Math.random() * 2 ** 31) | 0 });
     ui = { sel: local.players[0].home, me: 0, modal: null, expanded: {}, tab: 'sector' };
     showLocal(0);
     render();
@@ -605,7 +647,8 @@ function renderModal() {
     body = h`<h2 style="margin-bottom:12px">${net ? 'Lock in your orders?' : 'End the turn?'}</h2><p>${esc(m.confirm)}</p>
       <div class="row" style="justify-content:flex-end"><button data-close>Keep planning</button><button class="primary" data-force>${net ? 'Lock in' : 'End turn anyway'}</button></div>`;
   } else if (m.pass) {
-    body = h`<h2>Pass to ${esc(m.pass)}</h2><p class="dim">No peeking.</p><div class="row" style="justify-content:flex-end"><button class="primary" data-close>I'm ${esc(m.pass)}</button></div>`;
+    const nextP = game.players.find((p) => p.name === m.pass);
+    body = h`<div class="row" style="gap:14px">${nextP ? bossFace(nextP, 96) : ''}<h2>Pass to ${esc(m.pass)}</h2></div><p class="dim">No peeking.</p><div class="row" style="justify-content:flex-end"><button class="primary" data-close>I'm ${esc(m.pass)}</button></div>`;
   }
   wrap.innerHTML = `<div class="modal">${body}</div>`;
   document.body.appendChild(wrap);
@@ -631,7 +674,7 @@ function renderEndgame() {
   const ranked = game.players.slice().sort((a, b) => (b.alive - a.alive) || score(game, b.id) - score(game, a.id));
   return h`<p><b>${game.winner !== null ? esc(game.players[game.winner].name) + ' wins.' : 'Nobody wins.'}</b></p>
     <table style="width:100%;font-size:12px;margin-bottom:12px"><tr class="dim"><td>Boss</td><td>Score</td><td>Earned</td><td>Spent</td><td>Damage</td><td>Losses</td><td>Takeovers</td></tr>
-    ${ranked.map((p) => `<tr><td style="color:${p.color}">${esc(p.name)}</td><td>${score(game, p.id)}</td><td>${p.stats.earned}</td><td>${p.stats.spent}</td><td>${p.stats.damage}</td><td>${p.stats.casualties}</td><td>${p.stats.takeovers}</td></tr>`).join('')}
+    ${ranked.map((p) => `<tr><td style="color:${p.color}">${bossFace(p, 22)} ${esc(p.name)}</td><td>${score(game, p.id)}</td><td>${p.stats.earned}</td><td>${p.stats.spent}</td><td>${p.stats.damage}</td><td>${p.stats.casualties}</td><td>${p.stats.takeovers}</td></tr>`).join('')}
     </table>`;
 }
 
@@ -719,6 +762,8 @@ async function refreshLobby() {
 
 const myGamesTabLabel = () => { const n = lobby.mine.filter((g) => g.yourMove).length; return `My games${n ? ` <span class="badge idle">${n}</span>` : ''}`; };
 
+const lobbyFace = () => (BOSS_FACES.includes(playerFace()) ? playerFace() : BOSS_FACES[0]);
+
 function renderLobby() {
   const c = lobby.create;
   const tab = lobby.tab;
@@ -726,10 +771,12 @@ function renderLobby() {
   <div class="setup lobby">
     <div class="hero short">${skyline()}<div class="logo">MULTIPLAYER</div></div>
     <div class="row" style="margin-bottom:14px">
+      ${faceImg(lobbyFace(), 64)}
       <label>Your name <input id="pname" maxlength="20" value="${esc(playerName())}" placeholder="Boss name"></label>
       <span class="spacer"></span>
       <button id="back">← Title</button>
     </div>
+    <div class="facegrid small" style="margin-bottom:14px">${BOSS_FACES.map((f) => `<button class="face ${f === lobbyFace() ? 'on' : ''}" data-lface="${f}" title="Use this portrait">${faceImg(f, 40)}</button>`).join('')}</div>
     <div class="tabs">
       <button data-tab="open" class="${tab === 'open' ? 'on' : ''}">Open games</button>
       <button data-tab="create" class="${tab === 'create' ? 'on' : ''}">Create</button>
@@ -765,6 +812,7 @@ function renderLobby() {
 
   app.querySelector('#back').onclick = () => { clearInterval(lobby.poll); screen = 'setup'; renderSetup(); };
   app.querySelector('#pname').oninput = (e) => setPlayerName(e.target.value);
+  app.querySelectorAll('[data-lface]').forEach((b) => (b.onclick = () => { setPlayerFace(b.dataset.lface); render(); }));
   app.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { lobby.tab = b.dataset.tab; lobby.error = ''; render(); }));
   app.querySelectorAll('[data-c]').forEach((el) => (el.oninput = el.onchange = () => {
     const k = el.dataset.c;
@@ -864,7 +912,7 @@ async function createGame() {
   const name = needName();
   if (!name) return;
   try {
-    const r = await api('POST', 'games', { ...lobby.create, playerName: name });
+    const r = await api('POST', 'games', { ...lobby.create, playerName: name, face: lobbyFace() });
     saveSeat(r.gameId, { token: r.token, seat: r.seat });
     lobby.create.password = '';
     await openNet(r.gameId, r.token);
@@ -874,7 +922,7 @@ async function createGame() {
 async function joinGame(id, password) {
   const name = needName();
   if (!name) return;
-  const r = await api('POST', `games/${id}/join`, { playerName: name, password });
+  const r = await api('POST', `games/${id}/join`, { playerName: name, password, face: lobbyFace() });
   lobby.askPw = null;
   saveSeat(id, { token: r.token, seat: r.seat });
   await openNet(id, r.token);
@@ -1061,7 +1109,7 @@ function renderWaiting() {
     <h3>Seats</h3>
     <div class="seats">${m.seats.map((st) => h`
       <div class="seat ${st.seat === ui.me ? 'me' : ''}">
-        <span class="dot" style="background:${BOSS_COLORS[st.seat]}"></span>
+        <span class="dot" style="background:${BOSS_COLORS[st.seat]}"></span>${st.face ? faceImg(st.face, 32) : st.type === 'ai' ? '<span class="noface">AI</span>' : '<span class="noface">?</span>'}
         <b>${st.type === 'ai' ? esc(st.name) + ' <span class="dim">(AI)</span>' : st.claimed ? esc(st.name) : '<span class="dim">Open seat</span>'}</b>
         ${st.seat === m.hostSeat ? '<span class="badge ven">host</span>' : ''}${st.seat === ui.me ? '<span class="badge mine">you</span>' : ''}
         ${st.type === 'human' && st.claimed ? `<span class="light ${st.online ? 'done' : 'off'}">${st.online ? 'online' : 'away'}</span>` : ''}
