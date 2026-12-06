@@ -4,24 +4,24 @@
 // overlap. Damage is simultaneous in the rules, so crews knocked to zero keep fighting until
 // the fight ends and then fall together.
 import { CREW_BY_ID } from '../engine/data.js';
-import { sfx, hashStr, rngFrom } from './art.js';
+import { hashStr, rngFrom } from './art.js';
+import { soundsFor, playSound } from './crew-sounds.js';
 
-const W = 640, H = 300, FRAME = 128, FEET = 118, MAX_PIPS = 10;
+export const W = 640, H = 300; const FRAME = 128, FEET = 118, MAX_PIPS = 10;
 const INTRO = 600, EX = 1000, STAGGER = 320, IMPACT = 480, FALL = 700, OUTRO = 1100;
 const STEP = 22;   // how far a striker lunges toward the enemy
 // Where effects come from and land, in unmirrored frame pixels.
 const HAND = { gun: [110, 29], melee: [100, 58], fist: [106, 37], magic: [102, 37] };
 const CHEST = [62, 52];
-const SOUND = { gun: 'shot', melee: 'slash', fist: 'punch', magic: 'zap' };
 
 // ---------------------------------------------------------------- sprite sheets
 let manifest = null;
 const sheets = new Map();
-async function loadManifest() {
+export async function loadManifest() {
   manifest ||= await fetch('src/ui/sprites/sprites.json').then((r) => r.json()).catch(() => ({}));
   return manifest;
 }
-const sheetKey = (type) => (manifest[type] ? type : 'generic');
+export const sheetKey = (type) => (manifest[type] ? type : 'generic');
 function loadSheet(key) {
   if (!sheets.has(key)) sheets.set(key, new Promise((res) => {
     const im = new Image();
@@ -272,16 +272,73 @@ function rain(x, t) {
   x.stroke();
 }
 
+// ---------------------------------------------------------------- stage
+// A battle renderer bound to one canvas: load() a combat record and it plays, with sounds from
+// crew-sounds.js. onEnd(model) fires once per playthrough; the rain keeps falling afterwards.
+export async function createStage(canvas, { players, onEnd = () => {} }) {
+  await loadManifest();
+  const x = canvas.getContext('2d');
+  let model = null, start = 0, sheetsById = new Map(), bgImg = null, raf = 0, played = new Set(), ended = false;
+  const kindOf = (id) => sheetsById.get(id)?.attack || 'gun';
+  const soundsOf = (id) => soundsFor(model.fighters.get(id).type, kindOf(id));
+  const once = (key, fn) => { if (!played.has(key)) { played.add(key); fn(); } };
+
+  function sounds(t) {
+    model.exchanges.forEach((ex, k) => ex.strikes.forEach((s, n) => {
+      if (t >= ex.start + 200) once(`w${k}.${n}`, () => playSound(soundsOf(s.a).windup));
+      if (t >= ex.start + 420) once(`a${k}.${n}`, () => playSound(soundsOf(s.a).attack));
+      if (t >= ex.start + IMPACT) once(`i${k}.${n}`, () => playSound(s.evaded ? soundsOf(s.t).evade : s.dmg > 0 ? soundsOf(s.t).hurt : null));
+    }));
+    if (t >= model.fightEnd) for (const f of model.fighters.values()) if (f.dies) once(`f${f.type}`, () => playSound(soundsOf(f.id).fall));
+  }
+  function frame(now) {
+    raf = requestAnimationFrame(frame);
+    if (!model) return;
+    const t = Math.min(now - start, model.total);
+    sounds(t);
+    // brief shake on heavy hits
+    let sx = 0;
+    for (const ex of model.exchanges) for (const s of ex.strikes) { const r = t - ex.start - IMPACT; if (s.dmg >= 4 && r >= 0 && r < 140) sx = ((r / 20) | 0) % 2 ? 2 : -2; }
+    x.imageSmoothingEnabled = false;
+    x.setTransform(1, 0, 0, 1, sx, 0);
+    x.drawImage(bgImg, 0, 0);
+    const fs = [...model.fighters.values()].sort((a, b) => a.y - b.y);
+    const fade = clamp(t / INTRO);
+    for (const f of fs) { const p = pose(model, f, t); p.alpha *= fade; drawFighter(x, f, p, sheetsById.get(f.id)); }
+    for (const f of fs) { const p = pose(model, f, t); drawPips(x, f, p, hpAt(model, f, t), p.alpha * fade); }
+    drawEffects(x, model, t, sheetsById);
+    rain(x, now);
+    if (t >= model.total && !ended) { ended = true; onEnd(model); }
+  }
+  const stage = {
+    get model() { return model; },
+    async load(rec, me = null) {
+      const m = build(rec, me), sh = new Map();
+      await Promise.all([...m.fighters.values()].map(async (f) => {
+        const key = sheetKey(f.type);
+        sh.set(f.id, { ...(await loadSheet(key)), attack: manifest[key]?.attack || 'gun' });
+      }));
+      colorOf = (f) => players[f.owner]?.color || '#7fffd4';
+      model = m; sheetsById = sh; bgImg = backdrop(rec.d);
+      stage.restart();
+    },
+    restart() {
+      start = performance.now(); played = new Set(); ended = false;
+      cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
+    },
+    stop() { cancelAnimationFrame(raf); model = null; },
+  };
+  return stage;
+}
+
 // ---------------------------------------------------------------- panel
 function nameOf(f, players) {
   const name = CREW_BY_ID[f.type]?.name || '(unknown)', col = players[f.owner]?.color || '#ccc';
   return `<span style="color:${col}">${name.replace(/[&<>]/g, '')}</span>`;
 }
 
-// Plays the fights one after another. Resolves when the player closes the panel.
+// Plays the fights one after another in a modal. Resolves when the player closes it.
 export async function watchFights(recs, { me = null, players, districtName = (d) => `District ${d}` }) {
-  await loadManifest();
-  colorOf = (f) => players[f.owner]?.color || '#7fffd4';
   const bg = document.createElement('div');
   bg.className = 'battle-bg';
   bg.innerHTML = `<div class="battle">
@@ -292,91 +349,65 @@ export async function watchFights(recs, { me = null, players, districtName = (d)
       <button data-replay>Replay</button><button data-skip>Skip</button><button class="primary" data-cancel>Cancel</button></div>
   </div>`;
   document.body.appendChild(bg);
-  const cv = bg.querySelector('canvas'), x = cv.getContext('2d');
-  x.imageSmoothingEnabled = false;
-  let idx = 0, model, start, sheetsById, bgImg, raf = 0, played, autoNext = 0, finish;
+  const $ = (q) => bg.querySelector(q);
+  let idx = 0, autoNext = 0, finish;
   const done = new Promise((res) => (finish = res));
-
+  const stage = await createStage($('canvas'), {
+    players,
+    onEnd(model) {
+      const dead = [...model.fighters.values()].filter((f) => f.dies);
+      $('[data-result]').innerHTML = dead.length ? `Wiped out: ${dead.map((f) => nameOf(f, players)).join(', ')}` : 'Everyone walked away.';
+      if (idx < recs.length - 1) autoNext = setTimeout(() => load(++idx), 1600);
+    },
+  });
   async function load(i) {
     const rec = recs[i];
-    model = build(rec, me);
-    sheetsById = new Map();
-    await Promise.all([...model.fighters.values()].map(async (f) => {
-      const key = sheetKey(f.type), sh = await loadSheet(key);
-      sheetsById.set(f.id, { ...sh, attack: manifest[key]?.attack || 'gun' });
-    }));
-    bgImg = backdrop(rec.d);
-    bg.querySelector('[data-title]').textContent = `Street fight: ${districtName(rec.d)}`;
-    bg.querySelector('[data-count]').textContent = recs.length > 1 ? `${i + 1} / ${recs.length}` : '';
-    const fs = [...model.fighters.values()];
-    bg.querySelector('[data-left]').innerHTML = fs.filter((f) => f.side === 0).map((f) => nameOf(f, players)).join('<br>');
-    bg.querySelector('[data-right]').innerHTML = fs.filter((f) => f.side === 1).map((f) => nameOf(f, players)).join('<br>');
-    bg.querySelector('[data-skip]').textContent = i < recs.length - 1 ? 'Next fight' : 'Skip';
-    restart();
-  }
-  function restart() {
-    bg.querySelector('[data-result]').textContent = '';
     clearTimeout(autoNext);
-    start = performance.now(); played = new Set();
-    cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
-  }
-  function sounds(t) {
-    for (const [k, ex] of model.exchanges.entries()) {
-      if (t >= ex.start + 420 && !played.has(`a${k}`)) {
-        played.add(`a${k}`);
-        const kinds = new Set(ex.strikes.map((s) => sheetsById.get(s.a)?.attack || 'gun'));
-        for (const kind of kinds) sfx[SOUND[kind]]?.();
-      }
-    }
-    if (t >= model.fightEnd && !played.has('fall') && [...model.fighters.values()].some((f) => f.dies)) { played.add('fall'); sfx.fall(); }
-  }
-  function frame(now) {
-    const t = Math.min(now - start, model.total);
-    sounds(t);
-    // brief shake on heavy hits
-    let sx = 0;
-    for (const ex of model.exchanges) for (const s of ex.strikes) { const r = t - ex.start - IMPACT; if (s.dmg >= 4 && r >= 0 && r < 140) sx = ((r / 20) | 0) % 2 ? 2 : -2; }
-    x.setTransform(1, 0, 0, 1, sx, 0);
-    x.drawImage(bgImg, 0, 0);
-    const fs = [...model.fighters.values()].sort((a, b) => a.y - b.y);
-    const fade = clamp(t / INTRO);
-    for (const f of fs) { const p = pose(model, f, t); p.alpha *= fade; drawFighter(x, f, p, sheetsById.get(f.id)); }
-    for (const f of fs) { const p = pose(model, f, t); drawPips(x, f, p, hpAt(model, f, t), p.alpha * fade); }
-    drawEffects(x, model, t, sheetsById);
-    rain(x, now);
-    if (t >= model.total) {
-      if (!bg.querySelector('[data-result]').textContent) {
-        const dead = [...model.fighters.values()].filter((f) => f.dies);
-        bg.querySelector('[data-result]').innerHTML = dead.length ? `Wiped out: ${dead.map((f) => nameOf(f, players)).join(', ')}` : 'Everyone walked away.';
-        if (idx < recs.length - 1) autoNext = setTimeout(() => load(++idx), 1600);
-      }
-    }
-    raf = requestAnimationFrame(frame);
+    $('[data-result]').textContent = '';
+    await stage.load(rec, me);
+    $('[data-title]').textContent = `Street fight: ${districtName(rec.d)}`;
+    $('[data-count]').textContent = recs.length > 1 ? `${i + 1} / ${recs.length}` : '';
+    const fs = [...stage.model.fighters.values()];
+    $('[data-left]').innerHTML = fs.filter((f) => f.side === 0).map((f) => nameOf(f, players)).join('<br>');
+    $('[data-right]').innerHTML = fs.filter((f) => f.side === 1).map((f) => nameOf(f, players)).join('<br>');
+    $('[data-skip]').textContent = i < recs.length - 1 ? 'Next fight' : 'Skip';
   }
   function close() {
-    cancelAnimationFrame(raf); clearTimeout(autoNext);
+    stage.stop(); clearTimeout(autoNext);
     document.removeEventListener('keydown', onKey);
     bg.remove(); finish();
   }
   const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
   document.addEventListener('keydown', onKey);
-  bg.querySelector('[data-cancel]').onclick = close;
-  bg.querySelector('[data-replay]').onclick = restart;
-  bg.querySelector('[data-skip]').onclick = () => (idx < recs.length - 1 ? load(++idx) : close());
+  $('[data-cancel]').onclick = close;
+  $('[data-replay]').onclick = () => { clearTimeout(autoNext); $('[data-result]').textContent = ''; stage.restart(); };
+  $('[data-skip]').onclick = () => (idx < recs.length - 1 ? load(++idx) : close());
   await load(0);
   return done;
+}
+
+// Builds a combat record from simple strikes, filling in the force bookkeeping the engine stamps.
+// crews: [{ id, type, owner, force }]; strikes: [[fromId, toId, dmg, extra?]]
+export function makeRecord(d, crews, strikes) {
+  const by = new Map(crews.map((c) => [c.id, c])), left = new Map(crews.map((c) => [c.id, c.force]));
+  return {
+    d,
+    hits: strikes.map(([from, to, dmg, extra = {}]) => {
+      const f = by.get(from), t = by.get(to), before = left.get(to), after = Math.max(0, before - dmg);
+      left.set(to, after);
+      return { from, to, dmg, fromType: f.type, fromOwner: f.owner, fromForce: f.force, toType: t.type, toOwner: t.owner, toForce: before, left: after, ...extra };
+    }),
+  };
 }
 
 // A made-up fight with the pilot sprites, for #battle-demo.
 export function demoFight() {
   const players = [{ color: '#4fc3f7' }, { color: '#ef5350' }, { color: '#ffca28' }];
-  const C = (id, type, owner, force) => ({ id, type, owner, force });
-  const a = C(1, 'prime-runners', 0, 8), b = C(2, 'wiccan-coven', 0, 5), c = C(3, 'road-trolls', 1, 9), d = C(4, 'razorgirl-sisterhood', 1, 6), e = C(5, 'ghoul-sideshow', 2, 3);
-  const left = new Map([[1, 8], [2, 5], [3, 9], [4, 6], [5, 3]]);
-  const hit = (f, t, dmg, extra = {}) => {
-    const before = left.get(t.id), after = Math.max(0, before - dmg); left.set(t.id, after);
-    return { from: f.id, to: t.id, dmg, fromType: f.type, fromOwner: f.owner, fromForce: f.force, toType: t.type, toOwner: t.owner, toForce: before, left: after, ...extra };
-  };
-  const hits = [hit(a, c, 3), hit(c, a, 2, { retaliation: true }), hit(b, d, 4), hit(d, b, 1, { retaliation: true }), hit(a, e, 3), hit(e, a, 0, { retaliation: true }), hit(c, b, 0, { evaded: true })];
-  return { players, recs: [{ d: 7, hits }] };
+  const crews = [
+    { id: 1, type: 'prime-runners', owner: 0, force: 8 }, { id: 2, type: 'wiccan-coven', owner: 0, force: 5 },
+    { id: 3, type: 'road-trolls', owner: 1, force: 9 }, { id: 4, type: 'razorgirl-sisterhood', owner: 1, force: 6 },
+    { id: 5, type: 'ghoul-sideshow', owner: 2, force: 3 },
+  ];
+  const rec = makeRecord(7, crews, [[1, 3, 3], [3, 1, 2, { retaliation: true }], [2, 4, 4], [4, 2, 1, { retaliation: true }], [1, 5, 3], [5, 1, 0, { retaliation: true }], [3, 2, 0, { evaded: true }]]);
+  return { players, recs: [rec] };
 }

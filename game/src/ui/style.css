@@ -209,3 +209,39 @@ a.button:hover { border-color: var(--accent); }
 .card .crew-face { border-radius: 6px; }
 .card .hireface { display: flex; justify-content: center; }
 .card .hirename { align-self: center; text-align: center; }
+
+/* crew gallery (/#crews) */
+.gallery { max-width: 1320px; margin: 0 auto; padding: 18px; }
+.gal-top { display: flex; align-items: baseline; gap: 14px; margin-bottom: 12px; }
+.gal-top h1 { margin: 0; font-size: 22px; }
+.gal-top a { text-decoration: none; }
+.gal-stage { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; scroll-margin-top: 10px; display: grid; grid-template-columns: minmax(0, 860px) minmax(260px, 1fr); gap: 0 18px; }
+.gal-head { grid-column: 1 / -1; }
+.gal-detail { grid-column: 2; grid-row: 2 / span 2; }
+.gal-stage canvas { display: block; width: 100%; image-rendering: pixelated; border-radius: 6px; background: #000; margin-top: 10px; }
+.gal-head { display: flex; gap: 14px; align-items: center; }
+.gal-head h2 { margin: 0 0 2px; }
+.gal-head [data-desc] { font-size: 12px; max-width: 760px; }
+.gal-scenes { margin-top: 10px; flex-wrap: wrap; grid-column: 1; grid-row: 3; }
+.gal-stage canvas { grid-column: 1; grid-row: 2; }
+@media (max-width: 900px) { .gal-stage { display: block; } }
+.gal-detail { display: flex; flex-direction: column; gap: 16px; margin-top: 10px; }
+.gal-detail h3 { margin: 0 0 6px; font-size: 13px; }
+.gal-frames { display: flex; gap: 6px; flex-wrap: wrap; }
+.gal-frame { text-align: center; font-size: 11px; }
+.gal-frame > div { width: 80px; height: 80px; image-rendering: pixelated; background-color: #0b0e14; border-radius: 6px; }
+.gal-sounds { display: grid; gap: 3px; max-width: 560px; }
+.gal-sound { display: grid; grid-template-columns: 56px 1fr auto 34px; gap: 8px; align-items: center; font-size: 12px; }
+.gal-sound code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gal-note { font-size: 11px; margin-top: 8px; }
+.gal-tools { margin: 16px 0 10px; gap: 14px; }
+.gal-tools input[data-q] { width: 260px; }
+.gal-tools label { font-size: 13px; display: flex; gap: 6px; align-items: center; }
+.gal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.gal-card { display: grid; grid-template-columns: 40px 1fr; grid-template-rows: auto auto auto; gap: 2px 8px; padding: 8px; text-align: left; align-items: center; background: var(--panel); }
+.gal-card.sel { border-color: var(--accent); }
+.gal-card .gal-idle { grid-column: 1 / -1; justify-self: center; image-rendering: pixelated; background-position: 0 0; }
+.gal-card img { grid-row: span 2; }
+.gal-card b { font-size: 12px; line-height: 1.2; }
+.gal-tag { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--accent); margin-right: 6px; }
+.gal-tag.ph { color: var(--dim); }

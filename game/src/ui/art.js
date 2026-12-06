@@ -231,6 +231,10 @@ export const sfx = {
   slash() { if (soundOn) { noise(0.16, 0.06); tone(900, 0.12, 'sawtooth', 0.02, -700); } },
   punch() { if (soundOn) { noise(0.05, 0.12); tone(90, 0.1, 'sine', 0.1, -40); } },
   zap() { if (soundOn) { tone(1200, 0.25, 'sawtooth', 0.03, -1000); tone(400, 0.3, 'square', 0.02, 600, 0.05); } },
+  hurt() { if (soundOn) { noise(0.08, 0.1); tone(180, 0.12, 'square', 0.04, -90); } },
+  whoosh() { if (soundOn) { noise(0.18, 0.04); tone(300, 0.15, 'sine', 0.015, 500); } },
+  cock() { if (soundOn) { tone(1800, 0.03, 'square', 0.03); tone(1200, 0.04, 'square', 0.03, 0, 0.06); } },
+  charge() { if (soundOn) tone(200, 0.3, 'sine', 0.05, 700); },
   fall() { if (soundOn) { noise(0.25, 0.08, 0.05); tone(110, 0.3, 'triangle', 0.08, -60); } },
   turn() { if (soundOn) { tone(196, 0.25, 'sine', 0.08); tone(294, 0.35, 'sine', 0.06, 0, 0.12); } },
 };

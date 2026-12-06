@@ -553,6 +553,7 @@ function boot() {
     clean();
     return openNet(id, q.get('token')).catch((e) => openLobby(e.message));
   }
+  if (location.hash === '#crews') return import('./gallery.js').then((m) => m.openGallery(app));
   if (location.hash === '#battle-demo') { const d = demoFight(); return watchFights(d.recs, { me: 0, players: d.players }).then(() => { history.replaceState(null, '', location.pathname); renderSetup(); }); }
   if (q.get('join')) { lobby.code = q.get('join'); lobby.tab = 'open'; clean(); return openLobby(); }
   renderSetup();
