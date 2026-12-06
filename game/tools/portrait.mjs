@@ -296,25 +296,52 @@ export function drawPortrait(spec) {
 
   function drawFace() {
     const e = s.eyes;
-    const lid = (x) => c.fill(rect(x - 2, ey - 1, x + 3, ey), skin, flat(K(0)));
-    const eye = (x, iris = s.iris || '#4a3020', whiteC = '#ece8e0') => {
+    const lash = det(shadeHex(skinHex, -0.45));
+    const onSkin = (i) => c.mat[i] === skin;
+    // sculpt: eye sockets, brow ridge, cheekbone hollows, nose side shadow, under-lip and jaw shading
+    c.adjust((x, y, i) => onSkin(i), (l, x, y) => {
+      let d = 0;
+      for (const ex of [exL + 0.5, exR + 0.5]) {
+        const q = ((x + 0.5 - ex) / 4) ** 2 + ((y + 0.5 - ey - 0.2) / 2.6) ** 2;
+        if (q < 1) d -= 0.2 * (1 - q);
+        const r = ((x + 0.5 - ex) / 4) ** 2 + ((y + 0.5 - ey + 3) / 1.6) ** 2;   // brow ridge catches light
+        if (r < 1) d += 0.1 * (1 - r);
+      }
+      for (const side of [-1, 1]) {   // cheekbone highlight above a hollow
+        const hx = cx + side * (rx - 3.5);
+        const hi = ((x + 0.5 - hx) / 3) ** 2 + ((y + 0.5 - ey - 3) / 1.5) ** 2;
+        if (hi < 1) d += 0.07 * (1 - hi);
+        const lo = ((x + 0.5 - hx) / 2.5) ** 2 + ((y + 0.5 - my + 1.5) / 3) ** 2;
+        if (lo < 1) d -= (s.gaunt || M.gaunt ? 0.2 : 0.1) * (1 - lo);
+      }
+      const ul = ((x + 0.5 - cx) / 3) ** 2 + ((y + 0.5 - my - 2.5) / 1.2) ** 2;   // shadow under the lower lip
+      if (ul < 1) d -= 0.12 * (1 - ul);
+      return l + d;
+    });
+    const lid = (x) => c.fill(rect(x - 2, ey - 1, x + 3, ey), lash, flat(0.3));
+    const eye = (x, iris = s.iris || '#3a2a20', whiteC = '#a8a096') => {
+      // narrow, heavy-lidded: dark upper lid, iris tucked under it, muted whites, no cartoon stare
       lid(x);
-      c.fill(rect(x - 1, ey, x + 3, ey + 1), det(whiteC), flat(0.8));
-      c.fill(rect(x, ey, x + 2, ey + 1), det(iris), flat(0.3));
-      c.px(x + 1, ey, det('#0c0a0a'), 0.1);
-      c.fill(rect(x - 1, ey + 1, x + 3, ey + 2), skin, flat(K(1)));
-      if (s.fem) { c.px(x - 2, ey - 1, skin, K(0)); c.px(x + 3, ey - 2, skin, K(0)); }
+      c.fill(rect(x - 1, ey, x + 3, ey + 1), det(mixHex(whiteC, skinHex, 0.35)), flat(0.55));
+      c.fill(rect(x, ey, x + 2, ey + 1), det(mixHex(iris, '#000000', 0.25)), flat(0.3));
+      c.px(x < cx ? x + 1 : x, ey, det('#0a0808'), 0.1);
+      c.px(x < cx ? x - 2 : x + 3, ey, lash, 0.3);   // outer corner
+      c.fill(rect(x - 1, ey + 1, x + 3, ey + 2), skin, flat(0.3));
     };
     const cyber = (x, col = s.eyec || accent) => { lid(x); c.fill(rect(x - 1, ey, x + 3, ey + 1), c.e(col)); c.glow(x + 0.5, ey + 0.5, 3.5, col, 0.45); };
     const brows = () => {
       if (['shades', 'visor', 'goggles', 'skull', 'domino'].includes(e) || s.hat === 'ninja') return;
-      const bm = det(shadeHex(s.bc || s.hc || '#2a201c', -0.05));
-      const by = ey - 3 + (M.brow ? 1 : 0);
+      const bm = det(shadeHex(s.bc || s.hc || '#2a201c', -0.08));
+      const by = ey - 2;
       for (const x of [exL, exR]) {
-        c.fill(rect(x - 2, by, x + 3, by + (M.brow ? 1.6 : 1)), bm, flat(0.3));
-        if (s.angry || M.brow) c.px(x < cx ? x + 1 : x - 1, by + 1, bm, 0.3);
+        const inner = x < cx ? 1 : -1;   // direction toward the nose
+        for (let k = -2; k <= 3; k++) {
+          const px = x + (inner > 0 ? k : 1 - k), t = (k + 2) / 5;      // t: 0 outer .. 1 inner
+          const yy = by - (s.angry && t < 0.5 ? 1 : 0);
+          c.px(px, yy, bm, 0.3);
+          if ((t > 0.3 && t < 0.95) || M.brow) c.px(px, yy - 1, bm, 0.5);
+        }
       }
-      if (M.brow) c.adjust((x, y, i) => c.mat[i] === skin && y > by - 2 && y < by && Math.abs(x - cx) < rx - 2, (l) => l + 0.2);
     };
     brows();
     if (e === 'normal' || e === 'mono') { eye(exL); e === 'mono' ? cyber(exR) : eye(exR); }
@@ -340,20 +367,23 @@ export function drawPortrait(spec) {
       for (let x = cx - 3; x <= cx + 3; x += 2) c.fill(rect(x, my - 1, x + 1, my + 2), dark, flat(0.1));
       return;
     }
-    // nose
-    const nb = M.tusks ? 1 : 0;
-    c.fill(rect(cx + 1, ey + 1, cx + 2, ey + 5), skin, flat(K(1))); c.fill(rect(cx + 2, ey + 3, cx + 3, ey + 5), skin, flat(K(2)));
-    c.px(cx + 1 + nb, ey + 5, skin, K(0)); c.px(cx - 1 - nb, ey + 5, skin, K(1)); c.px(cx, ey + 4, skin, K(4));
+    // nose: lit bridge, shadowed right side, nostrils and a cast shadow beneath
+    const nb = M.tusks ? 1 : 0, nl = M.tusks ? 6 : 5;
+    c.adjust((x, y, i) => onSkin(i) && y > ey && y < ey + nl + 1 && x >= cx && x < cx + 1, (l) => l + 0.12);
+    c.adjust((x, y, i) => onSkin(i) && y > ey + 1 && y < ey + nl && x >= cx + 1 && x < cx + 2, (l) => l - 0.14);
+    c.px(cx - 1 - nb, ey + nl, lash, 0.3); c.px(cx + 1 + nb, ey + nl, lash, 0.3);
+    c.fill(rect(cx - nb, ey + nl, cx + 1 + nb, ey + nl + 1), skin, flat(0.5));
+    c.adjust((x, y, i) => onSkin(i) && y >= ey + nl + 1 && y < ey + nl + 2 && Math.abs(x + 0.5 - cx - 0.5) < 2, (l) => l - 0.12);
     if (s.hat === 'ninja' || has('respirator') || has('mask')) return;
-    // mouth
-    const mouthDark = det(shadeHex(skinHex, -0.38));
-    if (s.mouth === 'grin') { c.fill(rect(cx - 3, my, cx + 3, my + 1), white, flat(0.85)); c.fill(rect(cx - 3, my - 1, cx + 3, my), mouthDark, flat(0.2)); c.px(cx - 4, my - 1, mouthDark); c.px(cx + 3, my - 1, mouthDark); }
-    else if (s.mouth === 'snarl') { c.fill(rect(cx - 3, my - 1, cx + 3, my + 1), mouthDark, flat(0.2)); c.fill(rect(cx - 2, my - 1, cx + 2, my), white, flat(0.85)); }
-    else if (s.mouth === 'frown') { c.fill(rect(cx - 2, my, cx + 2, my + 1), mouthDark, flat(0.2)); c.px(cx - 3, my + 1, mouthDark); c.px(cx + 2, my + 1, mouthDark); }
-    else if (s.mouth === 'smile') { c.fill(rect(cx - 2, my + 1, cx + 2, my + 2), mouthDark, flat(0.2)); c.px(cx - 3, my, mouthDark); c.px(cx + 2, my, mouthDark); }
-    else c.fill(rect(cx - 3, my, cx + 3, my + 1), mouthDark, flat(0.2));
-    if (s.fem || s.lips) { c.fill(rect(cx - 2, my + 1, cx + 2, my + 2), det(s.lips || '#b04a5a'), flat(0.55)); c.fill(rect(cx - 2, my - 1, cx + 2, my), det(shadeHex(s.lips || '#b04a5a', -0.1)), flat(0.5)); }
-    else c.fill(rect(cx - 2, my + 1, cx + 2, my + 2), skin, flat(K(4)));
+    // mouth: thin and set; expressions read through the corners, not teeth
+    const mouthDark = det(shadeHex(skinHex, -0.34)), lipC = s.fem || s.lips ? mixHex(s.lips || '#9a4a50', skinHex, 0.45) : null;
+    const line = (x0, x1, y) => c.fill(rect(x0, y, x1, y + 1), mouthDark, flat(0.2));
+    if (s.mouth === 'snarl') { line(cx - 3, cx + 3, my); c.fill(rect(cx - 1, my, cx + 2, my + 1), det('#b8b0a0'), flat(0.5)); c.px(cx + 3, my - 1, mouthDark); }
+    else if (s.mouth === 'grin' || s.mouth === 'smile') { line(cx - 2, cx + 3, my); c.px(cx + 3, my - 1, mouthDark); }   // smirk
+    else if (s.mouth === 'frown') { line(cx - 2, cx + 2, my); c.px(cx - 3, my + 1, mouthDark); c.px(cx + 2, my + 1, mouthDark); }
+    else line(cx - 2, cx + 3, my);
+    c.fill(rect(cx - 2, my + 1, cx + 2, my + 2), lipC ? det(lipC) : skin, flat(lipC ? 0.45 : 0.62));
+    if (lipC) c.fill(rect(cx - 1, my - 1, cx + 2, my), det(shadeHex(lipC, -0.08)), flat(0.4));
     if (M.tusks || s.tusks) {
       const t = s.tusks || M.tusks;
       for (const x of t === 2 ? [cx - 4, cx + 3] : [cx - 3, cx + 2]) c.fill(rect(x, my - t - 0.5, x + (t === 2 ? 2 : 1), my + 1), bone, sphere(x, my - 2, 2, 3));
