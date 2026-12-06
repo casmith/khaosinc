@@ -86,7 +86,7 @@ export const SPRITES = {
   'tir-ghosts': { attack: 'melee', desc: 'elite elf soldier, pointed ears, dark green hood, glowing green visor, sleek dark green armored suit, holding a long sword with a glowing green edge' },
   'synth-disco-elves': { attack: 'magic', desc: 'flamboyant disco elf man, pointed ears, tan skin, big hot pink afro, gold sunglasses, shiny white jacket with magenta lining, flared pants, platform shoes, casting glittering magenta sparkle magic from his hands' },
   'rat-shaman-leeches': { attack: 'magic', desc: 'sleazy rat shaman man, messy brown hair, stubble, toothy grin, dirty gray-brown hooded rag coat, bone trinkets, casting sickly yellow-green magic from his hands' },
-  'ancients': { attack: 'gun', desc: 'elf go-ganger, pointed ears, long pale blonde hair, dark green tinted sunglasses, bright green leather jacket with white trim, green leather pants, biker boots, holding a submachine gun' },
+  'ancients': { attack: 'gun', desc: 'elf biker ganger man, pointed ears, long pale blonde hair, green sunglasses, emerald green leather biker jacket, black t-shirt, green leather pants, black biker boots, holding a submachine gun' },
   'humanis-cleaners': { attack: 'gun', desc: 'thuggish bigot hitman, pale skin, blond buzz cut, scowl, black bomber jacket, red armband, dark jeans, combat boots, holding a heavy pistol' },
   'zurich-orbital-bank': { attack: 'melee', desc: 'smug banker man, slicked silver hair, navy blue three-piece suit, gold tie, polished shoes, swinging a heavy chrome metal briefcase' },
   'pain-editor-freaks': { attack: 'melee', desc: 'deranged pain-numb freak, pale skin, purple mohawk, stitched scars all over, black sleeveless vest, chains, ripped pants, crazy grin, gripping a big rusty meat cleaver' },
@@ -106,7 +106,7 @@ export const SPRITES = {
   'toxic-adepts': { attack: 'fist', desc: 'corrupted toxic martial artist, gaunt pale gray skin, bald, acid green eyes, rust brown tattered sleeveless tunic, tan wraps and trousers, barefoot, fists dripping with bright green toxic slime' },
   'tiger-shapeshifters': { attack: 'fist', desc: 'tiger shapeshifter man, orange skin with black tiger stripes, wild cream colored mane hair, glowing yellow slit eyes, fangs, black sleeveless vest, bare muscular arms, sharp tiger claws' },
   'drone-riggers': { attack: 'gun', desc: 'military drone rigger, brown skin, short black hair, datajack, goggles pushed up, olive green flight jacket with fur collar, cargo pants, holding a compact submachine gun' },
-  'drake-hybrids': { attack: 'magic', desc: 'dragon-blooded drake man, green scaly skin, big curved horns, slicked black hair, glowing yellow slit eyes, dark green suit, gold tie, casting golden dragon fire from his hands' },
+  'drake-hybrids': { attack: 'magic', desc: 'one lone dragon-blooded drake man, no wings, green scaly skin, big curved horns, slicked black hair, glowing yellow slit eyes, dark green suit, gold tie, casting golden dragon fire from his hands' },
   'shadow-deckers': { attack: 'magic', desc: 'matrix decker hacker, pale skin, messy dark purple hair, green glowing goggles, trode net, datajack, dark gray jacket, cargo pants, casting glowing green digital code energy from his hands' },
   'sin-counterfeiters': { attack: 'gun', desc: 'forger technician man, tan skin, short gray hair, gray goatee, glowing yellow cyber monocle, white lab coat over a dark shirt, holding a heavy pistol' },
 };

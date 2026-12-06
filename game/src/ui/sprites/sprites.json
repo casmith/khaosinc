@@ -19,6 +19,16 @@
    "hit-2"
   ]
  },
+ "ascetic-adepts": {
+  "attack": "fist",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "fist-1",
+   "fist-2",
+   "hit-2"
+  ]
+ },
  "astral-oracles": {
   "attack": "magic",
   "frame": 128,
@@ -46,6 +56,16 @@
    "idle",
    "fist-1",
    "fist-2",
+   "hit-2"
+  ]
+ },
+ "blade-brotherhood": {
+  "attack": "melee",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "melee-1",
+   "melee-2",
    "hit-2"
   ]
  },
@@ -139,6 +159,16 @@
    "hit-2"
   ]
  },
+ "drake-hybrids": {
+  "attack": "magic",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "magic-1",
+   "magic-2",
+   "hit-2"
+  ]
+ },
  "drek-artists": {
   "attack": "melee",
   "frame": 128,
@@ -146,6 +176,16 @@
    "idle",
    "melee-1",
    "melee-2",
+   "hit-2"
+  ]
+ },
+ "drone-riggers": {
+  "attack": "gun",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "gun-1",
+   "gun-2",
    "hit-2"
   ]
  },
@@ -159,7 +199,27 @@
    "hit-2"
   ]
  },
+ "evo-war-chimeras": {
+  "attack": "fist",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "fist-1",
+   "fist-2",
+   "hit-2"
+  ]
+ },
  "ex-lone-star-cops": {
+  "attack": "gun",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "gun-1",
+   "gun-2",
+   "hit-2"
+  ]
+ },
+ "extracted-eggheads": {
   "attack": "gun",
   "frame": 128,
   "frames": [
@@ -449,6 +509,16 @@
    "hit-2"
   ]
  },
+ "salamander-burn-team": {
+  "attack": "gun",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "gun-1",
+   "gun-2",
+   "hit-2"
+  ]
+ },
  "salish-poachers": {
   "attack": "gun",
   "frame": 128,
@@ -469,6 +539,16 @@
    "hit-2"
   ]
  },
+ "shadow-deckers": {
+  "attack": "magic",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "magic-1",
+   "magic-2",
+   "hit-2"
+  ]
+ },
  "shinobi-adepts": {
   "attack": "fist",
   "frame": 128,
@@ -476,6 +556,16 @@
    "idle",
    "fist-1",
    "fist-2",
+   "hit-2"
+  ]
+ },
+ "sin-counterfeiters": {
+  "attack": "gun",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "gun-1",
+   "gun-2",
    "hit-2"
   ]
  },
@@ -579,6 +669,26 @@
    "hit-2"
   ]
  },
+ "technomancers": {
+  "attack": "magic",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "magic-1",
+   "magic-2",
+   "hit-2"
+  ]
+ },
+ "the-faces": {
+  "attack": "gun",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "gun-1",
+   "gun-2",
+   "hit-2"
+  ]
+ },
  "the-spikes": {
   "attack": "gun",
   "frame": 128,
@@ -609,6 +719,16 @@
    "hit-2"
   ]
  },
+ "tiger-shapeshifters": {
+  "attack": "fist",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "fist-1",
+   "fist-2",
+   "hit-2"
+  ]
+ },
  "tir-ghosts": {
   "attack": "melee",
   "frame": 128,
@@ -619,6 +739,16 @@
    "hit-2"
   ]
  },
+ "toxic-adepts": {
+  "attack": "fist",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "fist-1",
+   "fist-2",
+   "hit-2"
+  ]
+ },
  "toxic-shamans": {
   "attack": "magic",
   "frame": 128,
@@ -626,6 +756,16 @@
    "idle",
    "magic-1",
    "magic-2",
+   "hit-2"
+  ]
+ },
+ "trid-hero-vigilantes": {
+  "attack": "fist",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "fist-1",
+   "fist-2",
    "hit-2"
   ]
  },
@@ -700,6 +840,16 @@
   ]
  },
  "way-of-the-invisible": {
+  "attack": "fist",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "fist-1",
+   "fist-2",
+   "hit-2"
+  ]
+ },
+ "way-of-the-warrior": {
   "attack": "fist",
   "frame": 128,
   "frames": [

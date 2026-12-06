@@ -303,49 +303,64 @@
     "seed": 533095997,
     "pick": 2
   },
-  "extracted-eggheads": {
-    "seed": 324940730
-  },
-  "the-faces": {
-    "seed": 126083499
-  },
-  "blade-brotherhood": {
-    "seed": 227061728
-  },
-  "technomancers": {
-    "seed": 902089617
-  },
-  "way-of-the-warrior": {
-    "seed": 215877195
-  },
-  "salamander-burn-team": {
-    "seed": 761829621
-  },
   "ascetic-adepts": {
-    "seed": 874983423
+    "seed": 874983423,
+    "pick": 1
   },
   "evo-war-chimeras": {
-    "seed": 883264493
+    "seed": 883264493,
+    "pick": 1
   },
   "trid-hero-vigilantes": {
-    "seed": 516180596
-  },
-  "toxic-adepts": {
-    "seed": 26053546
+    "seed": 516180596,
+    "pick": 1
   },
   "tiger-shapeshifters": {
-    "seed": 32566904
+    "seed": 32566904,
+    "pick": 2
   },
   "drone-riggers": {
-    "seed": 694286517
+    "seed": 694286517,
+    "pick": 0
   },
   "drake-hybrids": {
-    "seed": 835934124
+    "seed": 835934124,
+    "pick": 1
   },
   "shadow-deckers": {
-    "seed": 906259991
+    "seed": 906259991,
+    "pick": 2
   },
   "sin-counterfeiters": {
-    "seed": 998095064
+    "seed": 998095064,
+    "pick": 2
+  },
+  "extracted-eggheads": {
+    "seed": 324940730,
+    "pick": 2
+  },
+  "the-faces": {
+    "seed": 126083499,
+    "pick": 1
+  },
+  "blade-brotherhood": {
+    "seed": 227061728,
+    "pick": 3
+  },
+  "technomancers": {
+    "seed": 902089617,
+    "pick": 3
+  },
+  "way-of-the-warrior": {
+    "seed": 215877195,
+    "pick": 0
+  },
+  "salamander-burn-team": {
+    "seed": 761829621,
+    "pick": 1
+  },
+  "toxic-adepts": {
+    "seed": 26053546,
+    "pick": 0
   }
 }
