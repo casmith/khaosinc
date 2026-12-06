@@ -113,6 +113,7 @@ export function newGame({ seed = Date.now() | 0, scenario = 'wealth', timeLimit 
   }
   if (scenario === 'decapitate') {/* prime runners flagged at spawn */}
   updateVisibility(game);
+  logRanks(game);
   return game;
 }
 
@@ -353,6 +354,7 @@ export function resolveTurn(game) {
   }
   updateVisibility(game);
   checkVictory(game);
+  logRanks(game);
   return game;
 }
 
@@ -639,6 +641,21 @@ function runHires(game, pl) {
 }
 
 // ---------- scoring ----------
+// Rank 1..n by scenario score; ties share a rank; eliminated players rank last.
+export function ranks(game) {
+  const entries = game.players.map((pl) => ({ id: pl.id, alive: pl.alive, s: pl.alive ? score(game, pl.id) : -Infinity }));
+  const sorted = entries.slice().sort((a, b) => b.s - a.s);
+  const out = {};
+  for (const e of entries) out[e.id] = 1 + sorted.filter((x) => x.s > e.s).length;
+  return out;
+}
+
+// Rankings history for the rankings chart: one entry per week, ranks only (scores can reveal cash).
+function logRanks(game) {
+  const r = ranks(game);
+  (game.rankLog ||= []).push({ t: game.turn, r: game.players.map((p) => r[p.id]) });
+}
+
 export function score(game, p) {
   const pl = game.players[p];
   const districts = game.districts.filter((d) => d.owner === p).length;

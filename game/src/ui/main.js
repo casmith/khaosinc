@@ -171,7 +171,7 @@ function render() {
 
 function bossBar() {
   return game.players.map((p) => h`
-        <div class="boss ${p.id === ui.me ? 'me' : ''} ${p.alive ? '' : 'dead'}" style="color:${p.color}" title="Rank ${p.rank}${net ? seatTitle(p.id) : ''}">
+        <div class="boss ${p.id === ui.me ? 'me' : ''} ${p.alive ? '' : 'dead'}" style="color:${p.color}" title="Rank ${p.rank}${net ? seatTitle(p.id) : ''} · double-click for rankings over time">
           ${bossFace(p, 56)}<span class="bname">${esc(p.name)}</span><span class="rank">#${p.rank}</span>${net ? seatLight(p.id) : ''}
         </div>`).join('');
 }
@@ -550,6 +550,7 @@ function bind() {
   app.querySelector('#sound').onclick = () => { toggleSound(); render(); };
   app.querySelector('#menu').onclick = () => { ui.modal = 'menu'; renderModal(); };
   app.querySelector('#help').onclick = () => { ui.modal = 'help'; renderModal(); };
+  app.querySelectorAll('.bosses .boss').forEach((el, i) => (el.ondblclick = () => { ui.rankFocus = game.players[i].id; ui.modal = 'rankings'; renderModal(); }));
 }
 
 function defaultTarget(c, kind) {
@@ -648,6 +649,37 @@ function refreshMusic() {
 music.onchange = () => refreshMusic();
 
 // ---------------- modals ----------------
+// Rankings over time (double-click a boss portrait): one line per boss, rank 1 at the top. The boss you
+// double-clicked is drawn bold; click a boss in the legend to bring theirs forward.
+function renderRankings() {
+  const log = (game.rankLog || []).filter((e) => e.r.length === game.players.length);
+  const n = game.players.length, W = 760, H = 300, L = 34, R = 16, T = 14, B = 30;
+  const t0 = log[0]?.t ?? game.turn, t1 = Math.max(log.at(-1)?.t ?? game.turn, t0 + 1);
+  const X = (t) => L + (t - t0) / (t1 - t0) * (W - L - R), Y = (r) => T + (r - 1) / Math.max(1, n - 1) * (H - T - B);
+  const focus = ui.rankFocus ?? ui.me;
+  const step = Math.max(1, Math.ceil((t1 - t0) / 12 / 4) * 4);
+  const ticks = []; for (let t = t0; t <= t1; t += step) ticks.push(t);
+  const grid = [...Array(n)].map((_, i) => `<line x1="${L}" x2="${W - R}" y1="${Y(i + 1)}" y2="${Y(i + 1)}" class="rgrid"/><text x="${L - 8}" y="${Y(i + 1) + 4}" text-anchor="end" class="rlabel">#${i + 1}</text>`).join('')
+    + ticks.map((t) => `<text x="${X(t)}" y="${H - 10}" text-anchor="middle" class="rlabel">${turnDate(t)}</text>`).join('');
+  const order = game.players.map((p) => p.id).sort((a, b) => (a === focus) - (b === focus));
+  const lines = order.map((id) => {
+    const p = game.players[id], pts = log.map((e) => [X(e.t), Y(e.r[id])]);
+    const path = pts.map(([x, y], i) => (i ? `H${x.toFixed(1)}V${y.toFixed(1)}` : `M${x.toFixed(1)} ${y.toFixed(1)}`)).join('');
+    const end = pts.at(-1);
+    return `<g class="rline ${id === focus ? 'focus' : ''}" style="color:${p.color}"><path d="${path}"/>${end ? `<rect x="${end[0] - 4}" y="${end[1] - 4}" width="8" height="8"/>` : ''}</g>`;
+  }).join('');
+  const now = log.at(-1)?.r || game.players.map((p) => p.rank);
+  // Everyone starts tied for #1, so the opening week doesn't count toward a boss's best.
+  const best = (id) => Math.min(...(log.length > 1 ? log.slice(1) : log).map((e) => e.r[id]));
+  const legend = game.players.slice().sort((a, b) => now[a.id] - now[b.id]).map((p) => `<button class="rboss ${p.id === focus ? 'on' : ''} ${p.alive ? '' : 'dead'}" data-rank-focus="${p.id}" style="color:${p.color}">
+      ${bossFace(p, 40)}<span><b>#${now[p.id]}</b> ${esc(p.name)}<br><span class="dim">best #${log.length ? best(p.id) : now[p.id]}${p.alive ? '' : ' · out'}</span></span></button>`).join('');
+  return h`<h2 style="margin-bottom:4px">Rankings</h2>
+    <div class="dim" style="margin-bottom:10px">By ${esc(SCENARIOS[game.scenario].name.toLowerCase())} score, week by week. Ties share a rank.</div>
+    <div class="rlegend">${legend}</div>
+    ${log.length > 1 ? `<svg class="rchart" viewBox="0 0 ${W} ${H}">${grid}${lines}</svg>` : '<div class="dim" style="padding:30px 0">The chart fills in as the weeks go by.</div>'}
+    <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="primary" data-close>Close</button></div>`;
+}
+
 function renderModal() {
   document.querySelector('.modal-bg')?.remove();
   if (!ui.modal) return;
@@ -655,7 +687,8 @@ function renderModal() {
   wrap.className = 'modal-bg';
   const m = ui.modal;
   let body = '';
-  if (m === 'report') {
+  if (m === 'rankings') body = renderRankings();
+  else if (m === 'report') {
     const evs = game.events.filter((e) => e.p === null || e.p === ui.me);
     const fights = game.combats.filter((r) => r.hits.some((x) => involves(x)));
     body = h`<h2 style="margin-bottom:12px">${game.over ? 'Final report' : `Week ${turnDate(game.turn)}`}</h2>
@@ -682,7 +715,7 @@ function renderModal() {
     const nextP = game.players.find((p) => p.name === m.pass);
     body = h`<div class="row" style="gap:14px">${nextP ? bossFace(nextP, 96) : ''}<h2>Pass to ${esc(m.pass)}</h2></div><p class="dim">No peeking.</p><div class="row" style="justify-content:flex-end"><button class="primary" data-close>I'm ${esc(m.pass)}</button></div>`;
   }
-  wrap.innerHTML = `<div class="modal ${m === 'help' ? 'helpmodal' : ''}">${body}</div>`;
+  wrap.innerHTML = `<div class="modal ${m === 'help' ? 'helpmodal' : m === 'rankings' ? 'rankmodal' : ''}">${body}</div>`;
   document.body.appendChild(wrap);
   wrap.querySelectorAll('[data-close]').forEach((b) => (b.onclick = () => { ui.modal = null; wrap.remove(); }));
   wrap.querySelector('[data-force]')?.addEventListener('click', () => { ui.modal = null; ui.confirmIdle = true; wrap.remove(); endTurn(); });
@@ -691,6 +724,7 @@ function renderModal() {
   if (net) bindNetModal(wrap);
   bindMusic(wrap);
   wrap.querySelector('[data-help]')?.addEventListener('click', () => { ui.modal = 'help'; renderModal(); });
+  wrap.querySelectorAll('[data-rank-focus]').forEach((b) => b.addEventListener('click', () => { ui.rankFocus = +b.dataset.rankFocus; renderModal(); }));
   wrap.querySelectorAll('[data-helptab]').forEach((b) => b.addEventListener('click', () => { ui.helpTab = b.dataset.helptab; renderModal(); }));
 }
 

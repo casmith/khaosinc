@@ -344,3 +344,18 @@ a.button:hover { border-color: var(--accent); }
 .findbtn .fname { flex: 1; }
 .findbtn .fcount { font-size: 11px; }
 .findnote { margin-top: 12px; font-size: 12px; }
+
+/* rankings popup */
+.modal.rankmodal { width: min(860px, 94vw); }
+.rlegend { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px; }
+.rboss { display: flex; align-items: center; gap: 8px; text-align: left; padding: 4px 8px 4px 4px; opacity: .6; border-top: 3px solid currentColor; }
+.rboss.on { opacity: 1; background: rgba(255,255,255,.05); }
+.rboss.dead { filter: grayscale(.8); }
+.rboss > span { color: var(--text, #dde6ef); font-size: 12px; line-height: 1.35; }
+.rchart { width: 100%; height: auto; display: block; background: rgba(0,0,0,.25); border: 1px solid var(--line); }
+.rchart .rgrid { stroke: rgba(150,185,220,.12); stroke-width: 1; }
+.rchart .rlabel { fill: #7f93a8; font-size: 11px; font-family: inherit; }
+.rline path { fill: none; stroke: currentColor; stroke-width: 2; opacity: .5; }
+.rline rect { fill: currentColor; opacity: .5; }
+.rline.focus path { stroke-width: 4; opacity: 1; }
+.rline.focus rect { opacity: 1; }

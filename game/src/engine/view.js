@@ -1,6 +1,7 @@
 // Orders-as-data and per-seat views. Shared by local hotseat play and the multiplayer server.
 import { GEAR_BY_ID, VENUE_BY_ID } from './data.js';
 import {
+  ranks,
   ORDERS, availableOrders, studyOptions, buyOptions, neighbors, crewsIn, canSee, canHireInto, score, TUNING,
 } from './rules.js';
 
@@ -95,14 +96,6 @@ export function applyOrders(game, p, payload) {
 
 // ---------- rankings ----------
 
-// Rank 1..n by scenario score; ties share a rank; eliminated players rank last.
-export function ranks(game) {
-  const entries = game.players.map((pl) => ({ id: pl.id, alive: pl.alive, s: pl.alive ? score(game, pl.id) : -Infinity }));
-  const sorted = entries.slice().sort((a, b) => b.s - a.s);
-  const out = {};
-  for (const e of entries) out[e.id] = 1 + sorted.filter((x) => x.s > e.s).length;
-  return out;
-}
 
 // ---------- per-seat view ----------
 
@@ -114,6 +107,7 @@ export function viewFor(game, p) {
   const v = {
     version: game.version, turn: game.turn, scenario: game.scenario, timeLimit: game.timeLimit,
     difficulty: game.difficulty, over, winner: game.winner, me: p,
+    rankLog: clone(game.rankLog || []),
     players: game.players.map((pl) => {
       if (pl.id === p || over) return { ...clone(pl), rank: r[pl.id] };
       return { id: pl.id, name: pl.name, color: pl.color, face: pl.face, human: pl.human, alive: pl.alive, home: pl.home, rank: r[pl.id] };
@@ -146,3 +140,5 @@ export function viewFor(game, p) {
 }
 
 export { TUNING, crewsIn, GEAR_BY_ID };
+
+export { ranks };
