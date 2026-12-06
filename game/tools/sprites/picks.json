@@ -18,5 +18,171 @@
   "generic": {
     "seed": 372385274,
     "pick": 0
+  },
+  "sinless-squatters": {
+    "seed": 640193775,
+    "pick": 0
+  },
+  "universal-brotherhood": {
+    "seed": 265370291,
+    "pick": 0
+  },
+  "free-spirit-fanclub": {
+    "seed": 155858491,
+    "pick": 1
+  },
+  "kamikaze-burnouts": {
+    "seed": 614500313,
+    "pick": 3
+  },
+  "underground-orks": {
+    "seed": 874198606,
+    "pick": 3
+  },
+  "chipheads": {
+    "seed": 27126834,
+    "pick": 3
+  },
+  "star-snitches": {
+    "seed": 70058671,
+    "pick": 1
+  },
+  "ghoul-sideshow": {
+    "seed": 898521215,
+    "pick": 3
+  },
+  "chip-couriers": {
+    "seed": 944733146,
+    "pick": 2
+  },
+  "barrens-jackals": {
+    "seed": 824783770,
+    "pick": 3
+  },
+  "salish-poachers": {
+    "seed": 541048193
+  },
+  "halloweeners": {
+    "seed": 183161916
+  },
+  "mafia-leg-breakers": {
+    "seed": 738078810
+  },
+  "goblinized-thugs": {
+    "seed": 74785976
+  },
+  "seoulpa-ring": {
+    "seed": 17036437
+  },
+  "skull-smashers": {
+    "seed": 130573325
+  },
+  "fixer-network": {
+    "seed": 634908100
+  },
+  "street-fences": {
+    "seed": 201375859
+  },
+  "wolf-totem-pack": {
+    "seed": 463509681
+  },
+  "puyallup-punks": {
+    "seed": 35458117
+  },
+  "razorboys": {
+    "seed": 179645936
+  },
+  "dwarf-tunnel-crew": {
+    "seed": 142426954
+  },
+  "trid-ninja-extras": {
+    "seed": 947342197
+  },
+  "bioware-meatheads": {
+    "seed": 874216275
+  },
+  "extracted-eggheads": {
+    "seed": 324940730
+  },
+  "ex-lone-star-cops": {
+    "seed": 85437898
+  },
+  "toxic-shamans": {
+    "seed": 54833074
+  },
+  "laid-off-wageslaves": {
+    "seed": 433675462
+  },
+  "chromed-psychos": {
+    "seed": 625106781
+  },
+  "otaku": {
+    "seed": 564642501
+  },
+  "junkyard-cyborgs": {
+    "seed": 74203299
+  },
+  "the-faces": {
+    "seed": 126083499
+  },
+  "astral-oracles": {
+    "seed": 129790104
+  },
+  "red-dragon-triad": {
+    "seed": 885655249
+  },
+  "blade-brotherhood": {
+    "seed": 227061728
+  },
+  "smartlink-snipers": {
+    "seed": 354928639
+  },
+  "desert-wars-veterans": {
+    "seed": 146073323
+  },
+  "shinobi-adepts": {
+    "seed": 194369803
+  },
+  "technomancers": {
+    "seed": 902089617
+  },
+  "trid-news-jackals": {
+    "seed": 278824196
+  },
+  "thermal-ghosts": {
+    "seed": 523383843
+  },
+  "yakuza-bakuto": {
+    "seed": 986439981
+  },
+  "red-hot-nukes": {
+    "seed": 206960265
+  },
+  "way-of-the-warrior": {
+    "seed": 215877195
+  },
+  "salamander-burn-team": {
+    "seed": 761829621
+  },
+  "saeder-krupp-raiders": {
+    "seed": 480864079
+  },
+  "ares-firewatch": {
+    "seed": 487818628
+  },
+  "blueprint-brokers": {
+    "seed": 74819779
+  },
+  "skiptracers": {
+    "seed": 120244236
+  },
+  "pain-aaa": {
+    "seed": 351830029
+  },
+  "way-of-the-artist": {
+    "seed": 555154376
+  },
+  "cyberzombie-cadre": {
+    "seed": 967087868
   }
 }
