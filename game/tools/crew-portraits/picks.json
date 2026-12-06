@@ -12,10 +12,12 @@
     "seed": 393677172
   },
   "barrens-jackals": {
-    "seed": 255825006
+    "seed": 255825006,
+    "idSeed": 101178322
   },
   "bioware-meatheads": {
-    "seed": 115138895
+    "seed": 115138895,
+    "idSeed": 218705611
   },
   "blade-brotherhood": {
     "seed": 341485844
@@ -27,14 +29,16 @@
     "seed": 191654695
   },
   "chip-couriers": {
-    "seed": 963900510
+    "seed": 963900510,
+    "idSeed": 517053586
   },
   "chipheads": {
     "seed": 473318998,
     "idSeed": 575449770
   },
   "chromed-psychos": {
-    "seed": 572140881
+    "seed": 572140881,
+    "idSeed": 868413525
   },
   "cyberzombie-cadre": {
     "seed": 338536184
@@ -58,49 +62,61 @@
     "seed": 749351049
   },
   "dwarf-tunnel-crew": {
-    "seed": 753722310
+    "seed": 753722310,
+    "idSeed": 177911618
   },
   "evo-war-chimeras": {
     "seed": 37691929
   },
   "ex-lone-star-cops": {
-    "seed": 323995774
+    "seed": 323995774,
+    "idSeed": 473795506
   },
   "extracted-eggheads": {
-    "seed": 338418094
+    "seed": 338418094,
+    "idSeed": 693500386
   },
   "fixer-network": {
-    "seed": 467799096
+    "seed": 467799096,
+    "idSeed": 507144844
   },
   "free-spirit-fanclub": {
-    "seed": 907346031
+    "seed": 907346031,
+    "idSeed": 777418243
   },
   "ghoul-sideshow": {
-    "seed": 10039427
+    "seed": 10039427,
+    "idSeed": 88412551
   },
   "goblinized-thugs": {
-    "seed": 360474148
+    "seed": 360474148,
+    "idSeed": 662386160
   },
   "halloweeners": {
-    "seed": 650163912
+    "seed": 650163912,
+    "idSeed": 398525188
   },
   "humanis-cleaners": {
     "seed": 157536974
   },
   "junkyard-cyborgs": {
-    "seed": 860911695
+    "seed": 860911695,
+    "idSeed": 301748491
   },
   "kamikaze-burnouts": {
-    "seed": 168491693
+    "seed": 168491693,
+    "idSeed": 681434465
   },
   "killing-hands-sect": {
     "seed": 502452336
   },
   "laid-off-wageslaves": {
-    "seed": 136445906
+    "seed": 136445906,
+    "idSeed": 425132206
   },
   "mafia-leg-breakers": {
-    "seed": 171514718
+    "seed": 171514718,
+    "idSeed": 429064114
   },
   "monowhip-mistresses": {
     "seed": 145841089
@@ -112,7 +128,8 @@
     "seed": 476019191
   },
   "otaku": {
-    "seed": 876088385
+    "seed": 876088385,
+    "idSeed": 120984493
   },
   "pain-aaa": {
     "seed": 271532681
@@ -125,13 +142,15 @@
     "idSeed": 87184306
   },
   "puyallup-punks": {
-    "seed": 342298441
+    "seed": 342298441,
+    "idSeed": 623186077
   },
   "rat-shaman-leeches": {
     "seed": 874207789
   },
   "razorboys": {
-    "seed": 256772980
+    "seed": 256772980,
+    "idSeed": 299245304
   },
   "razorgirl-sisterhood": {
     "seed": 394751878
@@ -157,10 +176,12 @@
     "seed": 93057185
   },
   "salish-poachers": {
-    "seed": 699155269
+    "seed": 699155269,
+    "idSeed": 443900905
   },
   "seoulpa-ring": {
-    "seed": 651538345
+    "seed": 651538345,
+    "idSeed": 457780893
   },
   "shadow-deckers": {
     "seed": 977497131
@@ -172,13 +193,15 @@
     "seed": 168239516
   },
   "sinless-squatters": {
-    "seed": 495516867
+    "seed": 495516867,
+    "idSeed": 868765751
   },
   "skiptracers": {
     "seed": 556664560
   },
   "skull-smashers": {
-    "seed": 836556665
+    "seed": 836556665,
+    "idSeed": 901578277
   },
   "smartlink-snipers": {
     "seed": 911447995
@@ -187,10 +210,12 @@
     "seed": 936418327
   },
   "star-snitches": {
-    "seed": 54763787
+    "seed": 54763787,
+    "idSeed": 929390551
   },
   "street-fences": {
-    "seed": 476706031
+    "seed": 476706031,
+    "idSeed": 291725147
   },
   "surge-changelings": {
     "seed": 81997797
@@ -226,7 +251,8 @@
     "seed": 648591206
   },
   "toxic-shamans": {
-    "seed": 850349006
+    "seed": 850349006,
+    "idSeed": 873706858
   },
   "trid-hero-vigilantes": {
     "seed": 76480992
@@ -235,13 +261,16 @@
     "seed": 420429128
   },
   "trid-ninja-extras": {
-    "seed": 426063465
+    "seed": 426063465,
+    "idSeed": 749942749
   },
   "underground-orks": {
-    "seed": 427828322
+    "seed": 427828322,
+    "idSeed": 970842822
   },
   "universal-brotherhood": {
-    "seed": 132251527
+    "seed": 132251527,
+    "idSeed": 453406763
   },
   "urban-brawl-stars": {
     "seed": 90365430
@@ -266,7 +295,8 @@
     "seed": 308250659
   },
   "wolf-totem-pack": {
-    "seed": 3495581
+    "seed": 3495581,
+    "idSeed": 138996841
   },
   "yakuza-bakuto": {
     "seed": 274362057
