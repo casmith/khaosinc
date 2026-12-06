@@ -31,7 +31,7 @@ jobs:
           node-version: 24
       - name: Tests
         working-directory: game
-        run: node --test tests/
+        run: node --test 'tests/*.test.mjs'
 
   image:
     needs: test
