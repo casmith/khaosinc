@@ -1,165 +1,240 @@
 {
   "ancients": {
-    "seed": 175226736
+    "seed": 175226736,
+    "idSeed": 919886924,
+    "idPick": 1
   },
   "ares-firewatch": {
-    "seed": 132378880
+    "seed": 132378880,
+    "idSeed": 329854988,
+    "idPick": 1
   },
   "ascetic-adepts": {
-    "seed": 636760411
+    "seed": 636760411,
+    "idSeed": 611915287,
+    "idPick": 1
   },
   "astral-oracles": {
-    "seed": 393677172
+    "seed": 393677172,
+    "idSeed": 431594352,
+    "idPick": 1
   },
   "barrens-jackals": {
     "seed": 255825006,
-    "idSeed": 101178322
+    "idSeed": 101178322,
+    "idPick": 0
   },
   "bioware-meatheads": {
     "seed": 115138895,
-    "idSeed": 218705611
+    "idSeed": 218705611,
+    "idPick": 0
   },
   "blade-brotherhood": {
-    "seed": 341485844
+    "seed": 341485844,
+    "idSeed": 965995224,
+    "idPick": 2
   },
   "blood-magic-adepts": {
-    "seed": 571979505
+    "seed": 571979505,
+    "idSeed": 697736277,
+    "idPick": 1
   },
   "blueprint-brokers": {
-    "seed": 191654695
+    "seed": 191654695,
+    "idSeed": 413918571,
+    "idPick": 1
   },
   "chip-couriers": {
     "seed": 963900510,
-    "idSeed": 517053586
+    "idSeed": 517053586,
+    "idPick": 0
   },
   "chipheads": {
     "seed": 473318998,
-    "idSeed": 575449770
+    "idSeed": 575449770,
+    "idPick": 2
   },
   "chromed-psychos": {
     "seed": 572140881,
-    "idSeed": 868413525
+    "idSeed": 868413525,
+    "idPick": 1
   },
   "cyberzombie-cadre": {
-    "seed": 338536184
+    "seed": 338536184,
+    "idSeed": 933405924,
+    "idPick": 1
   },
   "deathrock-moshers": {
-    "seed": 203933268
+    "seed": 203933268,
+    "idSeed": 102238520,
+    "idPick": 1
   },
   "desert-wars-veterans": {
-    "seed": 66110071
+    "seed": 66110071,
+    "idSeed": 91709235,
+    "idPick": 0
   },
   "dog-totem-adepts": {
-    "seed": 180048481
+    "seed": 180048481,
+    "idSeed": 715923877,
+    "idPick": 2
   },
   "drake-hybrids": {
-    "seed": 674003232
+    "seed": 674003232,
+    "idSeed": 559523172,
+    "idPick": 1
   },
   "drek-artists": {
-    "seed": 757380406
+    "seed": 757380406,
+    "idSeed": 890141162,
+    "idPick": 2
   },
   "drone-riggers": {
-    "seed": 749351049
+    "seed": 749351049,
+    "idSeed": 835750909,
+    "idPick": 2
   },
   "dwarf-tunnel-crew": {
     "seed": 753722310,
-    "idSeed": 177911618
+    "idSeed": 177911618,
+    "idPick": 1
   },
   "evo-war-chimeras": {
-    "seed": 37691929
+    "seed": 37691929,
+    "idSeed": 471673765,
+    "idPick": 1
   },
   "ex-lone-star-cops": {
     "seed": 323995774,
-    "idSeed": 473795506
+    "idSeed": 473795506,
+    "idPick": 1
   },
   "extracted-eggheads": {
     "seed": 338418094,
-    "idSeed": 693500386
+    "idSeed": 693500386,
+    "idPick": 1
   },
   "fixer-network": {
     "seed": 467799096,
-    "idSeed": 507144844
+    "idSeed": 507144844,
+    "idPick": 1
   },
   "free-spirit-fanclub": {
     "seed": 907346031,
-    "idSeed": 777418243
+    "idSeed": 777418243,
+    "idPick": 1
   },
   "ghoul-sideshow": {
     "seed": 10039427,
-    "idSeed": 88412551
+    "idSeed": 88412551,
+    "idPick": 1,
+    "fillBottom": true
   },
   "goblinized-thugs": {
     "seed": 360474148,
-    "idSeed": 662386160
+    "idSeed": 662386160,
+    "idPick": 0
   },
   "halloweeners": {
     "seed": 650163912,
-    "idSeed": 398525188
+    "idSeed": 398525188,
+    "idPick": 0
   },
   "humanis-cleaners": {
-    "seed": 157536974
+    "seed": 157536974,
+    "idSeed": 352190666,
+    "idPick": 1
   },
   "junkyard-cyborgs": {
     "seed": 860911695,
-    "idSeed": 301748491
+    "idSeed": 301748491,
+    "idPick": 1,
+    "fillBottom": true
   },
   "kamikaze-burnouts": {
     "seed": 168491693,
-    "idSeed": 681434465
+    "idSeed": 681434465,
+    "idPick": 1
   },
   "killing-hands-sect": {
-    "seed": 502452336
+    "seed": 502452336,
+    "idSeed": 993675660,
+    "idPick": 2
   },
   "laid-off-wageslaves": {
     "seed": 136445906,
-    "idSeed": 425132206
+    "idSeed": 425132206,
+    "idPick": 1
   },
   "mafia-leg-breakers": {
     "seed": 171514718,
-    "idSeed": 429064114
+    "idSeed": 429064114,
+    "idPick": 2
   },
   "monowhip-mistresses": {
-    "seed": 145841089
+    "seed": 145841089,
+    "idSeed": 269486293,
+    "idPick": 1
   },
   "mundane-purists": {
-    "seed": 541292322
+    "seed": 541292322,
+    "idSeed": 152250430,
+    "idPick": 0
   },
   "ork-hammerfist-clan": {
-    "seed": 476019191
+    "seed": 476019191,
+    "idSeed": 634428779,
+    "idPick": 1
   },
   "otaku": {
     "seed": 876088385,
-    "idSeed": 120984493
+    "idSeed": 120984493,
+    "idPick": 1
   },
   "pain-aaa": {
-    "seed": 271532681
+    "seed": 271532681,
+    "idSeed": 292643605,
+    "idPick": 1
   },
   "pain-editor-freaks": {
-    "seed": 159261480
+    "seed": 159261480,
+    "idSeed": 72945004,
+    "idPick": 1
   },
   "prime-runners": {
     "seed": 673321878,
-    "idSeed": 87184306
+    "idSeed": 87184306,
+    "idPick": 1
   },
   "puyallup-punks": {
     "seed": 342298441,
-    "idSeed": 623186077
+    "idSeed": 623186077,
+    "idPick": 0
   },
   "rat-shaman-leeches": {
-    "seed": 874207789
+    "seed": 874207789,
+    "idSeed": 641237233,
+    "idPick": 1
   },
   "razorboys": {
     "seed": 256772980,
-    "idSeed": 299245304
+    "idSeed": 299245304,
+    "idPick": 1
   },
   "razorgirl-sisterhood": {
-    "seed": 394751878
+    "seed": 394751878,
+    "idSeed": 361452474,
+    "idPick": 1
   },
   "red-dragon-triad": {
-    "seed": 318090621
+    "seed": 318090621,
+    "idSeed": 281234265,
+    "idPick": 1
   },
   "red-hot-nukes": {
-    "seed": 835158309
+    "seed": 835158309,
+    "idSeed": 501965841,
+    "idPick": 1
   },
   "road-trolls": {
     "seed": 28696422,
@@ -167,141 +242,214 @@
     "idPick": 0
   },
   "rusted-stilettos": {
-    "seed": 446061328
+    "seed": 446061328,
+    "idSeed": 219465380,
+    "idPick": 1
   },
   "saeder-krupp-raiders": {
-    "seed": 282746315
+    "seed": 282746315,
+    "idSeed": 553818535,
+    "idPick": 0
   },
   "salamander-burn-team": {
-    "seed": 93057185
+    "seed": 93057185,
+    "idSeed": 944356381,
+    "idPick": 2
   },
   "salish-poachers": {
     "seed": 699155269,
-    "idSeed": 443900905
+    "idSeed": 443900905,
+    "idPick": 1
   },
   "seoulpa-ring": {
     "seed": 651538345,
-    "idSeed": 457780893
+    "idSeed": 457780893,
+    "idPick": 1
   },
   "shadow-deckers": {
-    "seed": 977497131
+    "seed": 977497131,
+    "idSeed": 745554799,
+    "idPick": 0
   },
   "shinobi-adepts": {
-    "seed": 336647767
+    "seed": 336647767,
+    "idSeed": 100146083,
+    "idPick": 2
   },
   "sin-counterfeiters": {
-    "seed": 168239516
+    "seed": 168239516,
+    "idSeed": 631008848,
+    "idPick": 1
   },
   "sinless-squatters": {
     "seed": 495516867,
-    "idSeed": 868765751
+    "idSeed": 868765751,
+    "idPick": 0
   },
   "skiptracers": {
-    "seed": 556664560
+    "seed": 556664560,
+    "idSeed": 563613012,
+    "idPick": 0
   },
   "skull-smashers": {
     "seed": 836556665,
-    "idSeed": 901578277
+    "idSeed": 901578277,
+    "idPick": 1
   },
   "smartlink-snipers": {
-    "seed": 911447995
+    "seed": 911447995,
+    "idSeed": 459902567,
+    "idPick": 0
   },
   "sons-of-sauron": {
-    "seed": 936418327
+    "seed": 936418327,
+    "idSeed": 522392203,
+    "idPick": 1
   },
   "star-snitches": {
     "seed": 54763787,
-    "idSeed": 929390551
+    "idSeed": 929390551,
+    "idPick": 1
   },
   "street-fences": {
     "seed": 476706031,
-    "idSeed": 291725147
+    "idSeed": 291725147,
+    "idPick": 0
   },
   "surge-changelings": {
-    "seed": 81997797
+    "seed": 81997797,
+    "idSeed": 916626825,
+    "idPick": 1
   },
   "synth-disco-elves": {
-    "seed": 29621994
+    "seed": 29621994,
+    "idSeed": 215965102,
+    "idPick": 1
   },
   "t-bird-gunrunners": {
-    "seed": 74135833
+    "seed": 74135833,
+    "idSeed": 170131173,
+    "idPick": 1
   },
   "technomancers": {
-    "seed": 292276877
+    "seed": 292276877,
+    "idSeed": 670544297,
+    "idPick": 1
   },
   "the-faces": {
-    "seed": 712469815
+    "seed": 712469815,
+    "idSeed": 49460211,
+    "idPick": 1
   },
   "the-spikes": {
-    "seed": 532329744
+    "seed": 532329744,
+    "idSeed": 969800252,
+    "idPick": 1
   },
   "thermal-ghosts": {
-    "seed": 26470543
+    "seed": 26470543,
+    "idSeed": 213832443,
+    "idPick": 1
   },
   "theurgist-nuns": {
-    "seed": 62463513
+    "seed": 62463513,
+    "idSeed": 484867245,
+    "idPick": 2
   },
   "tiger-shapeshifters": {
-    "seed": 109082940
+    "seed": 109082940,
+    "idSeed": 697556528,
+    "idPick": 2
   },
   "tir-ghosts": {
-    "seed": 119394547
+    "seed": 119394547,
+    "idSeed": 883653527,
+    "idPick": 1
   },
   "toxic-adepts": {
-    "seed": 648591206
+    "seed": 648591206,
+    "idSeed": 829352002,
+    "idPick": 1
   },
   "toxic-shamans": {
     "seed": 850349006,
-    "idSeed": 873706858
+    "idSeed": 873706858,
+    "idPick": 0
   },
   "trid-hero-vigilantes": {
-    "seed": 76480992
+    "seed": 76480992,
+    "idSeed": 109334684,
+    "idPick": 2
   },
   "trid-news-jackals": {
-    "seed": 420429128
+    "seed": 420429128,
+    "idSeed": 859275548,
+    "idPick": 0
   },
   "trid-ninja-extras": {
     "seed": 426063465,
-    "idSeed": 749942749
+    "idSeed": 749942749,
+    "idPick": 1
   },
   "underground-orks": {
     "seed": 427828322,
-    "idSeed": 970842822
+    "idSeed": 970842822,
+    "idPick": 0
   },
   "universal-brotherhood": {
     "seed": 132251527,
-    "idSeed": 453406763
+    "idSeed": 453406763,
+    "idPick": 1
   },
   "urban-brawl-stars": {
-    "seed": 90365430
+    "seed": 90365430,
+    "idSeed": 187201202,
+    "idPick": 0
   },
   "vampire-elders": {
-    "seed": 903666281
+    "seed": 903666281,
+    "idSeed": 77476677,
+    "idPick": 1
   },
   "way-of-the-artist": {
-    "seed": 829903228
+    "seed": 829903228,
+    "idSeed": 968149088,
+    "idPick": 1
   },
   "way-of-the-invisible": {
-    "seed": 294421346
+    "seed": 294421346,
+    "idSeed": 118209678,
+    "idPick": 2
   },
   "way-of-the-warrior": {
-    "seed": 498907879
+    "seed": 498907879,
+    "idSeed": 30676931,
+    "idPick": 1,
+    "fillBottom": true
   },
   "wiccan-coven": {
     "seed": 778698390,
-    "idSeed": 923089850
+    "idSeed": 923089850,
+    "idPick": 1
   },
   "winternight-zealots": {
-    "seed": 308250659
+    "seed": 308250659,
+    "idSeed": 741463655,
+    "idPick": 1
   },
   "wolf-totem-pack": {
     "seed": 3495581,
-    "idSeed": 138996841
+    "idSeed": 138996841,
+    "idPick": 1
   },
   "yakuza-bakuto": {
-    "seed": 274362057
+    "seed": 274362057,
+    "idSeed": 635112693,
+    "idPick": 1
   },
   "zurich-orbital-bank": {
-    "seed": 837622263
+    "seed": 837622263,
+    "idSeed": 332260403,
+    "idPick": 1
   }
 }

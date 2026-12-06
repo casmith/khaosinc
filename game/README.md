@@ -73,21 +73,22 @@ node tools/make-playlist.mjs
 
 ## Crew portraits
 
-The 90 crew portraits in `src/ui/portraits/` are 80×80 images drawn in code in a mid-90s PC
-high-color style (RGB565, smooth shading, soft edges, film grain) under a dark dystopian grade.
-Each crew's look is described in `tools/portrait-specs.mjs`: metatype, hair, eyes, cyberware, outfit,
-extras and backdrop, plus a pose layer (head turn and tilt, arms with weapons or gear, and vehicles:
-bike, car, boat, cockpit). Poses and vehicles live in `tools/poses.mjs`.
-Regenerate them, plus the contact sheet at `docs/portraits.png`:
+The 90 crew portraits in `src/ui/portraits/` are 120×120 driver's-licence style ID photos: each crew
+straight-on, head and shoulders, drawn in the style of its own battle sprite, on a blurred Tenements
+backdrop. `tools/crew-portraits/make-crew-portraits.mjs` makes them with the local ComfyUI pipeline:
 
 ```sh
-node tools/make-portraits.mjs            # all crews
-node tools/make-portraits.mjs ancients   # just one
+node tools/crew-portraits/make-crew-portraits.mjs design [id...]   # 3 candidates per crew (raw-id/, not committed)
+node tools/crew-portraits/make-crew-portraits.mjs sheet [from] [n] # contact sheet to pick from
+node tools/crew-portraits/make-crew-portraits.mjs pack <id> <pick> # finish one into src/ui/portraits/
 ```
 
-Crews with their own battle sprite use a head-and-shoulders portrait cropped from it instead, so the
-hire cards match the battle view. `make-sprites.mjs pack` writes it, and `make-portraits.mjs` skips
-those crews (`FORCE=1` redraws them in code).
+Each candidate is generated on plain grey with the crew's sprite design as the style reference, then
+cropped to ID framing, cut out and composited onto the backdrop. `tools/crew-portraits/picks.json`
+records each crew's seed and pick, plus optional `backdrop` (any venue id) and `fillBottom` (clear grey
+pockets between arms and body; off by default because it can eat light clothing).
+The older code-drawn portraits (`tools/make-portraits.mjs`, `tools/portrait-specs.mjs`) are no longer
+used for crews.
 
 Headless balance check (all-AI games):
 

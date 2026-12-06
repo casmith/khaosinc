@@ -5,7 +5,8 @@
 //   node tools/crew-portraits/make-crew-portraits.mjs design [id...]    candidates (raw-id/<id>/design-N.png); all crews still missing if none given
 //   node tools/crew-portraits/make-crew-portraits.mjs pack <id> [pick]  finish the chosen candidate into src/ui/portraits/<id>.png
 //   node tools/crew-portraits/make-crew-portraits.mjs sheet [from] [n]  contact sheet of finished candidates (raw-id/candidates.png), one crew per row
-// Picks, seeds and per-crew backdrops (picks.json "backdrop": a venue id) are recorded in picks.json.
+// Picks, seeds and per-crew finishing options are recorded in picks.json: "backdrop" (a venue id) and
+// "fillBottom" (also clear backdrop reaching the bottom edge, e.g. between arms and body).
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { run, upload, sceneWorkflow, alive } from '../sprites/comfy.mjs';
 import { SPRITES } from '../sprites/crews.mjs';
@@ -70,10 +71,10 @@ export function bustCrop(im) {
 }
 
 // ID framing, cut-out and composite. The candidate is drawn on a plain light backdrop: find the figure,
-// take a square from just above its head centred on the face, flood-fill the backdrop from the top and
-// side edges to get a mask, then box-filter down to SIZE over a blurred, darkened venue scene with a
+// take a square from just above its head centred on the face, flood-fill the backdrop from the edges
+// (see fillBottom) to get a mask, then box-filter down to SIZE over a blurred, darkened venue scene with a
 // soft shadow, and finish with RGB565 and an ordered dither like the other portraits.
-export function finish(im, backdrop = BACKDROP) {
+export function finish(im, backdrop = BACKDROP, fillBottom = false) {
   const { width: w, height: h, data } = im;
   const corners = [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]].map(([x, y]) => (y * w + x) * 4);
   const bg = [0, 1, 2].map((k) => corners.map((i) => data[i + k]).sort((a, b) => a - b)[1]);
@@ -88,7 +89,9 @@ export function finish(im, backdrop = BACKDROP) {
   const y0 = Math.max(0, Math.min(h - side, Math.round(top - side * 0.04)));
   const mask = new Uint8Array(side * side), stack = [];
   const near = (x, y) => dist(((y0 + y) * w + x0 + x) * 4) < 48;
-  for (let i = 0; i < side; i++) stack.push(i, 0, 0, i, side - 1, i);
+  // Top and side edges; the bottom edge too only when asked (fillBottom in picks.json), for figures with backdrop
+  // pockets between arms and body. Light clothing touches the bottom, so filling from it by default eats holes in it.
+  for (let i = 0; i < side; i++) { stack.push(i, 0, 0, i, side - 1, i); if (fillBottom) stack.push(i, side - 1); }
   while (stack.length) {
     const y = stack.pop(), x = stack.pop();
     if (x < 0 || y < 0 || x >= side || y >= side) continue;
@@ -142,7 +145,7 @@ function pack(id, pick) {
   if (pick !== undefined) p.idPick = +pick;
   p.idPick ??= 0;
   mkdirSync(OUT, { recursive: true });
-  writeFileSync(new URL(`${id}.png`, OUT), encodePng(finish(decodePng(readFileSync(new URL(`${id}/design-${p.idPick}.png`, RAW))), p.backdrop)));
+  writeFileSync(new URL(`${id}.png`, OUT), encodePng(finish(decodePng(readFileSync(new URL(`${id}/design-${p.idPick}.png`, RAW))), p.backdrop, p.fillBottom)));
   picks[id] = p; savePicks();
   console.log(`${id}: packed design ${p.idPick}${p.backdrop ? ` on ${p.backdrop}` : ''}`);
 }
@@ -154,7 +157,7 @@ function sheet(from = 0, n = 999) {
   list.forEach((id, r) => {
     for (let k = 0; k < BATCH; k++) {
       const f = new URL(`${id}/design-${k}.png`, RAW); if (!existsSync(f)) continue;
-      const px = finish(decodePng(readFileSync(f)), picks[id]?.backdrop);
+      const px = finish(decodePng(readFileSync(f)), picks[id]?.backdrop, picks[id]?.fillBottom);
       for (let y = 0; y < SIZE; y++) s.data.set(px.data.subarray(y * SIZE * 4, (y + 1) * SIZE * 4), ((r * cw + y + 2) * s.width + k * cw + 2) * 4);
     }
     const idle = new URL(`../../src/ui/sprites/${id}.png`, import.meta.url);   // first 128px frame, scaled to fit
