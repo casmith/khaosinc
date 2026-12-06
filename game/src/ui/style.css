@@ -414,3 +414,8 @@ a.button:hover { border-color: var(--accent); }
 .rcrew button { flex: none; }
 .rnote { font-size: 12px; margin-top: 6px; }
 .rfoot { margin-top: 12px; justify-content: flex-end; }
+
+/* top bar: keep End turn on the first row with the Research button added */
+.topbar { gap: 12px; }
+.topbar .spacer { flex: 1 1 0; min-width: 0; }
+.topbar > .small + .small, .topbar .small + .small { margin-left: -6px; }
