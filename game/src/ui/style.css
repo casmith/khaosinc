@@ -82,9 +82,6 @@ h3 { font-size: 13px; text-transform: uppercase; color: var(--dim); margin-botto
 .kv { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
 .kv div { background: var(--panel2); border-radius: 6px; padding: 5px 8px; }
 .kv small { display: block; color: var(--dim); font-size: 10px; text-transform: uppercase; }
-.venue { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; border-radius: 6px; background: var(--panel2); margin-bottom: 4px; }
-.venue.owned { border-left: 3px solid var(--good); }
-.venue .fx { font-size: 11px; color: var(--dim); }
 .bar { height: 5px; border-radius: 3px; background: #2a3442; overflow: hidden; margin-top: 4px; }
 .bar > i { display: block; height: 100%; background: var(--good); }
 
@@ -157,9 +154,6 @@ body.dragging, body.dragging * { cursor: grabbing !important; }
 .crewtop { display: flex; gap: 8px; align-items: flex-start; }
 .crewmain { flex: 1; min-width: 0; }
 .crew .gear span { display: inline-flex; align-items: center; gap: 3px; }
-.vname { display: flex; gap: 8px; align-items: center; }
-.vname .ico { width: 20px; height: 20px; color: var(--accent); opacity: .85; }
-.venue:not(.owned) .vname .ico { color: var(--dim); }
 .card b { align-self: center; }
 
 /* ---- music controls ---- */
@@ -251,8 +245,20 @@ a.button:hover { border-color: var(--accent); }
 .gal-tag { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--accent); margin-right: 6px; }
 .gal-tag.ph { color: var(--dim); }
 
-/* venue art: 152×96 pixel scenes, shown at half size; the SVG icon shows if the image is missing */
-.vart { position: relative; flex: none; width: 76px; height: 48px; border-radius: 4px; overflow: hidden; background: var(--panel); display: grid; place-items: center; box-shadow: inset 0 0 0 1px var(--line); }
-.vart img { position: absolute; inset: 0; width: 100%; height: 100%; }
-.venue:not(.owned) .vart img { filter: saturate(.55) brightness(.8); }
-.venue { padding: 4px 8px 4px 4px; }
+/* venue cards: 152×96 pixel scenes at a whole-number scale (2×, 3× on very wide screens), two across */
+:root { --vw: 304px; --vh: 192px; }
+.venues { display: grid; grid-template-columns: repeat(auto-fill, var(--vw)); gap: 10px; justify-content: center; margin-bottom: 4px; }
+.venue { width: var(--vw); border-radius: 8px; background: var(--panel2); overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); }
+.venue.owned { box-shadow: inset 0 0 0 2px var(--good); }
+.vart { position: relative; width: var(--vw); height: var(--vh); display: grid; place-items: center; background: #0b1119; }
+.vart .ico { width: 48px; height: 48px; color: var(--dim); }
+.vart img { position: absolute; inset: 0; width: var(--vw); height: var(--vh); image-rendering: pixelated; }
+.venue:not(.owned) .vart img { filter: saturate(.7) brightness(.85); }
+.vstate { position: absolute; top: 6px; right: 6px; font-size: 11px; padding: 2px 7px; border-radius: 10px; background: rgba(5, 8, 12, .78); color: var(--dim); }
+.vstate.good { color: var(--good); }
+.vlean { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+.vinfo { padding: 7px 10px 9px; }
+.vinfo b { font-size: 14px; }
+.vinfo .fx { font-size: 11px; color: var(--dim); margin-top: 2px; }
+@media (min-width: 1360px) { .game { grid-template-columns: minmax(420px, 1fr) 670px; } }
+@media (min-width: 2200px) and (min-height: 900px) { :root { --vw: 456px; --vh: 288px; } .game { grid-template-columns: minmax(420px, 1fr) 974px; } .vinfo b { font-size: 16px; } .vinfo .fx { font-size: 13px; } }

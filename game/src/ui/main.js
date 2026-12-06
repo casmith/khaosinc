@@ -197,16 +197,20 @@ function renderDistrict() {
       <div><small>Raids (5t)</small>${d.raids.length}${d.cops ? ` <span class="warn">· patrol ${d.cops}t</span>` : ''}</div>
     </div>
     <h3>Venues</h3>
-    ${d.venues.map((v) => {
+    <div class="venues">${d.venues.map((v) => {
       const def = venueDef(v);
       const known = showVenues || v.type === 'hq';
       const fx = [def.cash && `$${signed(def.cash)}`, def.support && `support ${signed(def.support)}`, def.heat && `tol ${signed(def.heat)}`,
         ...Object.entries(def.mods).map(([k, val]) => `${STAT_LABELS[k]} ${signed(val)}`), def.special === 'lab' && 'lab (tech 10)', def.special === 'college' && 'college (tech 8)', def.special === 'workshop' && 'gear -33%'].filter(Boolean).join(' · ');
-      return h`<div class="venue ${v.owned && d.owner === ui.me ? 'owned' : ''}">
-        <div class="vname"><span class="vart">${venueIcon(v.type)}<img src="src/ui/venues/${v.type}.png" alt="" loading="lazy" onerror="this.remove()"></span><div><div>${esc(def.name)}</div><div class="fx">${esc(fx)}</div></div></div>
-        <div class="dim" style="text-align:right;min-width:70px">${v.type === 'hq' ? (d.owner === ui.me ? '<span class="good">yours</span>' : '<span class="dim">safehouse</span>') : v.owned && known ? '<span class="good">yours</span>' : `resist ${v.resist}/${def.resist}`}</div>
+      const mineV = v.owned && (v.type === 'hq' ? d.owner === ui.me : known && d.owner === ui.me);
+      const state = v.type === 'hq' ? (d.owner === ui.me ? 'yours' : 'safehouse') : v.owned && known ? (d.owner === ui.me ? 'yours' : 'taken') : `resist ${v.resist}/${def.resist}`;
+      const lean = v.type !== 'hq' && !v.owned && def.resist ? (def.resist - v.resist) / def.resist : 0;
+      return h`<div class="venue ${mineV ? 'owned' : ''}">
+        <div class="vart">${venueIcon(v.type)}<img src="src/ui/venues/${v.type}.png" alt="" loading="lazy" onerror="this.remove()">
+          <span class="vstate ${mineV ? 'good' : ''}">${state}</span>${lean > 0 ? `<span class="vlean" style="width:${Math.round(lean * 100)}%"></span>` : ''}</div>
+        <div class="vinfo"><b>${esc(def.name)}</b><div class="fx">${esc(fx) || '&nbsp;'}</div></div>
       </div>`;
-    }).join('')}
+    }).join('')}</div>
     <h3 style="margin-top:12px">Your crews (${mine.length}/${TUNING.maxCrewsPerDistrict})</h3>
     ${mine.length > 1 ? renderGroupOrder(mine) : ''}
     ${mine.map(renderCrew).join('') || '<div class="dim">None here.</div>'}
