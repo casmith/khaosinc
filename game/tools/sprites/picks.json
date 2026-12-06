@@ -67,20 +67,20 @@
     "seed": 183161916,
     "pick": 0
   },
-  "mafia-leg-breakers": {
-    "seed": 738078810,
-    "pick": 2
-  },
-  "goblinized-thugs": {
-    "seed": 74785976,
-    "pick": 0
-  },
   "seoulpa-ring": {
     "seed": 17036437,
     "pick": 2
   },
   "skull-smashers": {
     "seed": 130573325,
+    "pick": 0
+  },
+  "mafia-leg-breakers": {
+    "seed": 738078810,
+    "pick": 2
+  },
+  "goblinized-thugs": {
+    "seed": 74785976,
     "pick": 0
   },
   "fixer-network": {
@@ -96,34 +96,43 @@
     "pick": 1
   },
   "puyallup-punks": {
-    "seed": 35458117
+    "seed": 35458117,
+    "pick": 1
   },
   "razorboys": {
-    "seed": 179645936
+    "seed": 179645936,
+    "pick": 1
   },
   "dwarf-tunnel-crew": {
-    "seed": 142426954
+    "seed": 142426954,
+    "pick": 2
   },
   "trid-ninja-extras": {
-    "seed": 947342197
+    "seed": 947342197,
+    "pick": 3
   },
   "bioware-meatheads": {
-    "seed": 874216275
+    "seed": 874216275,
+    "pick": 1
+  },
+  "ex-lone-star-cops": {
+    "seed": 85437898,
+    "pick": 2
+  },
+  "toxic-shamans": {
+    "seed": 54833074,
+    "pick": 1
+  },
+  "laid-off-wageslaves": {
+    "seed": 433675462,
+    "pick": 2
+  },
+  "chromed-psychos": {
+    "seed": 625106781,
+    "pick": 3
   },
   "extracted-eggheads": {
     "seed": 324940730
-  },
-  "ex-lone-star-cops": {
-    "seed": 85437898
-  },
-  "toxic-shamans": {
-    "seed": 54833074
-  },
-  "laid-off-wageslaves": {
-    "seed": 433675462
-  },
-  "chromed-psychos": {
-    "seed": 625106781
   },
   "otaku": {
     "seed": 564642501

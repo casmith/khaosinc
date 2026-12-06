@@ -9,6 +9,16 @@
    "hit-2"
   ]
  },
+ "bioware-meatheads": {
+  "attack": "fist",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "fist-1",
+   "fist-2",
+   "hit-2"
+  ]
+ },
  "chip-couriers": {
   "attack": "gun",
   "frame": 128,
@@ -26,6 +36,36 @@
    "idle",
    "fist-1",
    "fist-2",
+   "hit-2"
+  ]
+ },
+ "chromed-psychos": {
+  "attack": "fist",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "fist-1",
+   "fist-2",
+   "hit-2"
+  ]
+ },
+ "dwarf-tunnel-crew": {
+  "attack": "melee",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "melee-1",
+   "melee-2",
+   "hit-2"
+  ]
+ },
+ "ex-lone-star-cops": {
+  "attack": "gun",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "gun-1",
+   "gun-2",
    "hit-2"
   ]
  },
@@ -99,6 +139,16 @@
    "hit-2"
   ]
  },
+ "laid-off-wageslaves": {
+  "attack": "gun",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "gun-1",
+   "gun-2",
+   "hit-2"
+  ]
+ },
  "mafia-leg-breakers": {
   "attack": "melee",
   "frame": 128,
@@ -116,6 +166,26 @@
    "idle",
    "gun-1",
    "gun-2",
+   "hit-2"
+  ]
+ },
+ "puyallup-punks": {
+  "attack": "gun",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "gun-1",
+   "gun-2",
+   "hit-2"
+  ]
+ },
+ "razorboys": {
+  "attack": "fist",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "fist-1",
+   "fist-2",
    "hit-2"
   ]
  },
@@ -190,6 +260,26 @@
   ]
  },
  "street-fences": {
+  "attack": "melee",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "melee-1",
+   "melee-2",
+   "hit-2"
+  ]
+ },
+ "toxic-shamans": {
+  "attack": "magic",
+  "frame": 128,
+  "frames": [
+   "idle",
+   "magic-1",
+   "magic-2",
+   "hit-2"
+  ]
+ },
+ "trid-ninja-extras": {
   "attack": "melee",
   "frame": 128,
   "frames": [
