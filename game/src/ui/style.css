@@ -77,9 +77,15 @@ h3 { font-size: 13px; text-transform: uppercase; color: var(--dim); margin-botto
 .tile .hq { position: absolute; top: 16px; left: 5px; font-size: 10px; }
 .arrow { position: absolute; font-size: 18px; color: var(--warn); top: 50%; left: 50%; transform: translate(-50%, -50%); text-shadow: 0 0 4px #000; pointer-events: none; }
 
-.side { display: grid; grid-template-columns: auto 440px; grid-template-rows: auto 1fr; gap: 12px; min-height: 0; }
+.side { --vh: max(60px, min(192px, calc((100vh - 316px - 3 * 64px) / 3))); --vw: calc(var(--vh) * 152 / 96);
+  width: calc(max(var(--vw), 230px) + 26px + 12px + 440px);
+  display: grid; grid-template-columns: auto 440px; grid-template-rows: auto auto 1fr; gap: 12px; min-height: 0; }
+.tabs { grid-column: 1 / -1; display: flex; gap: 6px; }
+.tabs button { flex: 1; padding: 7px; font-weight: 600; }
+.tabs button.on { background: var(--accent); color: #041014; border-color: var(--accent); }
+.hirepanel { grid-column: 1 / -1; grid-row: 2 / -1; align-self: start; max-height: 100%; overflow-y: auto; scrollbar-width: none; }
 .dhead { grid-column: 1 / -1; }
-.dcol { grid-row: 2; grid-column: 2; display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.dcol { grid-row: 3; grid-column: 2; display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .dcol::-webkit-scrollbar { display: none; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
 .kv { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
@@ -210,6 +216,16 @@ a.button:hover { border-color: var(--accent); }
 .crew-face.crisp { image-rendering: pixelated; }
 .card .crew-face { border-radius: 6px; }
 .card .hireface { display: flex; justify-content: center; }
+.card[data-hire-drag] { cursor: grab; user-select: none; -webkit-user-select: none; }
+.card[data-hire-drag]:hover { border-color: var(--accent); }
+.card.fired { opacity: .5; }
+.hirepanel .hirecards { gap: 10px; }
+.hirepanel .card { padding: 12px; font-size: 13px; }
+.hirepanel .card b.hirename { font-size: 15px; }
+.hirepanel .card .blurb { font-size: 12px; flex: none; min-height: 3.6em; }
+.hirestats { display: grid; grid-template-columns: 1fr auto; gap: 1px 8px; font-size: 12px; padding: 6px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin-bottom: auto; }
+.hirestats span { color: var(--dim); }
+.hirestats b { font-size: 12px; text-align: right; align-self: auto; }
 .card .hirename { align-self: center; text-align: center; }
 
 /* crew gallery (/#crews) */
@@ -251,7 +267,7 @@ a.button:hover { border-color: var(--accent); }
 /* venue cards: one column beside the crews, sized from the window height so the panel never scrolls.
    --n is the number of cards to fit (at least 3); the 152×96 art is scaled to that height, up to 2×, and cropped to fill
    the card when the card's minimum width (room for the text) is wider than the art. */
-.vcol { --vh: max(60px, min(192px, calc((100vh - 268px - var(--n) * 64px) / var(--n)))); --vw: calc(var(--vh) * 152 / 96); grid-row: 2; grid-column: 1; overflow: hidden; }
+.vcol { grid-row: 3; grid-column: 1; overflow: hidden; }
 .venues { display: flex; flex-direction: column; gap: 8px; }
 .venue { width: max(var(--vw), 230px); border-radius: 8px; background: var(--panel2); overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); }
 .venue.owned { box-shadow: inset 0 0 0 2px var(--good); }
@@ -265,3 +281,4 @@ a.button:hover { border-color: var(--accent); }
 .vinfo { padding: 5px 9px 7px; }
 .vinfo b { font-size: 13px; }
 .vinfo .fx { font-size: 11px; color: var(--dim); margin-top: 2px; }
+.badge.hiring { background: rgba(5, 10, 14, .75); color: var(--good); box-shadow: inset 0 0 0 1px var(--good); }

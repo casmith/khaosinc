@@ -22,7 +22,7 @@ let game = null;
 let local = null;   // full engine state in local/hotseat mode
 let net = null;     // { session, meta, chat, unread, sentDraft } in multiplayer mode
 let screen = 'setup'; // setup | lobby | waiting | paused | game
-let ui = { sel: null, me: 0, modal: null, expanded: {} };
+let ui = { sel: null, me: 0, modal: null, expanded: {}, tab: 'sector' };
 let setup = { scenario: 'wealth', timeLimit: 52, difficulty: 1, humans: 1 };
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -67,7 +67,7 @@ function renderSetup() {
   app.querySelector('#start').onclick = () => {
     startMusic();
     local = newGame({ ...setup, seed: (Math.random() * 2 ** 31) | 0 });
-    ui = { sel: local.players[0].home, me: 0, modal: null, expanded: {} };
+    ui = { sel: local.players[0].home, me: 0, modal: null, expanded: {}, tab: 'sector' };
     showLocal(0);
     render();
   };
@@ -76,7 +76,7 @@ function renderSetup() {
   if (load) load.onclick = () => {
     startMusic(); local = JSON.parse(saved);
     const first = firstLocalHuman();
-    ui = { sel: local.players[first].home, me: first, modal: null, expanded: {} };
+    ui = { sel: local.players[first].home, me: first, modal: null, expanded: {}, tab: 'sector' };
     showLocal(first); render(); };
   app.querySelector('#howto').onclick = () => { ui.modal = 'help'; renderModal(); };
 }
@@ -111,7 +111,8 @@ function render() {
     </div>
     <div class="mapwrap"><div class="map" style="background-image:url(${cityMap(game.districts)})">${game.districts.map(renderTile).join('')}</div></div>
     <div class="side">
-      ${renderDistrict()}
+      ${renderTabs()}
+      ${ui.tab === 'hire' ? renderHire() : renderDistrict()}
     </div>
   </div>`;
   bind();
@@ -147,6 +148,7 @@ function renderTile(d) {
   const idle = mine.some((c) => !c.order);
   const myVenues = d.owner === ui.me ? d.venues.filter((v) => v.owned && v.type !== 'hq').length : 0;
   const movers = game.crews.filter((c) => c.owner === ui.me && c.order?.kind === 'move' && c.district === d.id);
+  const hiring = game.players[ui.me].hires.filter((x) => x.district === d.id).length;
   const sel = ui.sel !== null && game.districts[ui.sel];
   const isTarget = sel && game.crews.some((c) => c.owner === ui.me && c.district === ui.sel && c.order?.kind === 'move' && c.order.target === d.id);
   // Territory outline: only on edges where the neighbouring sector has a different owner (or the map ends).
@@ -164,6 +166,7 @@ function renderTile(d) {
     <div class="icons">
       ${mine.length ? `<span class="badge ${idle ? 'idle' : 'mine'}" data-drag-all="${d.id}" title="Drag to move all your crews here">${mine.length}${idle ? '?' : ''}</span>` : ''}
       ${foes.length ? `<span class="badge foe">${foes.length}</span>` : ''}
+      ${hiring ? `<span class="badge hiring" title="Hired crews report here next turn">+${hiring}</span>` : ''}
       ${d.cops ? `<span class="badge cops">${DRONE_ICON}${d.cops}</span>` : ''}
       ${myVenues ? `<span class="badge ven">${'▪'.repeat(myVenues)}</span>` : ''}
     </div>
@@ -177,7 +180,7 @@ function arrowFor(from, to) {
 }
 
 function renderDistrict() {
-  if (ui.sel === null) return `<div class="panel dim dhead">Select a district.</div><div class="dcol">${renderHire()}</div>`;
+  if (ui.sel === null) return '<div class="panel dim dhead">Select a district.</div>';
   const d = game.districts[ui.sel];
   const owner = d.owner !== null ? game.players[d.owner] : null;
   const mine = crewsIn(game, d.id, ui.me);
@@ -196,7 +199,7 @@ function renderDistrict() {
       <div><small>Raids (5t)</small>${d.raids.length}${d.cops ? ` <span class="warn">· patrol ${d.cops}t</span>` : ''}</div>
     </div>
   </div>
-  <div class="panel vcol" style="--n:${Math.max(3, d.venues.length)}">
+  <div class="panel vcol">
     <h3>Venues</h3>
     <div class="venues">${d.venues.map((v) => {
       const def = venueDef(v);
@@ -220,7 +223,6 @@ function renderDistrict() {
     ${mine.map(renderCrew).join('') || '<div class="dim">None here.</div>'}
     ${foes.length ? h`<h3 style="margin-top:12px">Spotted rivals</h3>${foes.map(renderFoe).join('')}` : ''}
   </div>
-  ${renderHire()}
   </div>`;
 }
 
@@ -294,30 +296,43 @@ function renderFoe(c) {
   </div></div></div>`;
 }
 
+function renderTabs() {
+  const me = game.players[ui.me], n = me.hires.length;
+  return h`<div class="tabs">
+    <button data-tab="sector" class="${ui.tab === 'sector' ? 'on' : ''}">${ui.sel !== null ? `Sector ${districtName(ui.sel)}` : 'Sector'}</button>
+    <button data-tab="hire" class="${ui.tab === 'hire' ? 'on' : ''}">Hire${n ? ` <span class="good">(${n} hiring)</span>` : ''}</button>
+  </div>`;
+}
+
+// The hire pool: three crews. Drag a card onto a sector you hold or have crews in; it reports there
+// next turn. ✕ turns a crew away so a new one is offered next turn (hiring and turning away the same
+// slot are mutually exclusive, as in the original).
 function renderHire() {
   const me = game.players[ui.me];
   const canHere = ui.sel !== null && canHireInto(game, ui.me, ui.sel);
   return h`
-  <div class="panel">
-    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+  <div class="panel hirepanel">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
       <h3 style="margin:0">For hire</h3>
-      <span class="dim" style="font-size:12px">${canHere ? `Hires report to ${districtName(ui.sel)} next turn` : 'Select a district you hold or have crews in'}</span>
+      <span class="dim" style="font-size:12px">Drag a crew onto a sector you hold or have crews in. They report there next turn.</span>
     </div>
     <div class="hirecards">${me.hirePool.map((id, slot) => {
       const def = CREW_BY_ID[id];
-      const b = def.base;
       const picked = me.hires.find((x) => x.slot === slot);
       const fired = me.fires.includes(slot);
-      const top = Object.entries(b).filter(([, v]) => v !== 0).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1])).slice(0, 5);
-      return h`<div class="card ${picked ? 'picked' : ''}">
-        <div class="hireface">${crewFace(id, 80)}</div><b class="hirename">${esc(def.name)}</b>
+      const afford = def.cost === 0 || me.cash >= def.cost;
+      const stats = Object.entries(def.base).filter(([, v]) => v !== 0).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1]));
+      return h`<div class="card ${picked ? 'picked' : ''} ${fired ? 'fired' : ''}" ${!picked && !fired && afford ? `data-hire-drag="${slot}"` : ''}>
+        <div class="hireface">${crewFace(id, 120)}</div><b class="hirename">${esc(def.name)}</b>
         <div class="blurb">${esc(def.blurb)}</div>
-        <div class="dim">${top.map(([k, v]) => `${STAT_LABELS[k]} ${signed(v)}`).join(' · ')}</div>
-        <div class="row"><span class="good">$${def.cost}</span><span class="${def.upkeep > 0 ? 'bad' : 'good'}">upkeep ${def.upkeep}</span></div>
+        <div class="hirestats">${stats.map(([k, v]) => `<span>${STAT_LABELS[k]}</span><b class="${v < 0 ? 'bad' : ''}">${signed(v)}</b>`).join('')}</div>
+        <div class="row"><span class="good">$${def.cost}</span><span>tech ${def.tech}</span><span class="${def.upkeep > 0 ? 'bad' : 'good'}">upkeep ${def.upkeep}</span></div>
         <div class="row">
-          ${picked ? `<button class="small" data-unhire="${slot}">Cancel (${districtName(picked.district)})</button>`
-            : `<button class="small" data-hire="${slot}" ${canHere && !fired && (def.cost === 0 || me.cash >= def.cost) ? '' : 'disabled'}>Hire</button>`}
-          <button class="small" data-fire="${slot}" title="Replace next turn">${fired ? 'undo' : '✕'}</button>
+          ${picked ? `<span class="good">→ ${districtName(picked.district)}</span><button class="small" data-unhire="${slot}">Cancel</button>`
+            : fired ? '<span class="dim">Turned away</span>'
+            : !afford ? '<span class="bad">Can\'t afford</span>'
+            : `<button class="small" data-hire="${slot}" ${canHere ? '' : 'disabled'} title="Or drag the card onto a sector">${canHere ? `Hire to ${districtName(ui.sel)}` : 'Drag to a sector'}</button>`}
+          ${picked ? '' : `<button class="small" data-fire="${slot}" title="${fired ? 'Keep this crew on offer' : 'Turn away; a new crew is offered next turn'}">${fired ? 'Undo' : '✕'}</button>`}
         </div>
       </div>`;
     }).join('')}</div>
@@ -326,7 +341,7 @@ function renderHire() {
 
 // ---------------- drag and drop moves ----------------
 // Drag a crew card, or the crew badge on a sector (all your crews there), onto a neighbouring sector to
-// order a move. Pointer events cover mouse, pen and touch. Mouse and badge drags start once the pointer
+// order a move; or drag a hire card onto a sector you can hire into. Pointer events cover mouse, pen and touch. Mouse and badge drags start once the pointer
 // travels a few pixels; touch drags on crew cards need a short press first so the side panel still scrolls.
 const drag = { pending: null, active: null, justDropped: false };
 const DRAG_START = 6, PRESS_MS = 220;
@@ -335,12 +350,12 @@ function movable(ids) {
   return ids.map((id) => game.crews.find((c) => c.id === id)).filter((c) => c && c.owner === ui.me && availableOrders(game, c).includes('move'));
 }
 
-function dragDown(e, ids, isCard) {
+function dragDown(e, ids, isCard, slot = null) {
   if (e.button > 0 || drag.active) return;
   if (isCard && e.target.closest('select, button, input, label, a')) return;
-  const crews = movable(ids);
-  if (!crews.length) return;
-  const p = { crews, x: e.clientX, y: e.clientY, id: e.pointerId, touchCard: isCard && e.pointerType === 'touch', timer: 0 };
+  const crews = slot === null ? movable(ids) : [];
+  if (slot === null && !crews.length) return;
+  const p = { crews, slot, x: e.clientX, y: e.clientY, id: e.pointerId, touchCard: isCard && e.pointerType === 'touch', timer: 0 };
   if (p.touchCard) p.timer = setTimeout(() => { if (drag.pending === p) dragStart(p, p.x, p.y); }, PRESS_MS);
   drag.pending = p;
   if (!isCard) e.preventDefault();
@@ -348,11 +363,13 @@ function dragDown(e, ids, isCard) {
 
 function dragStart(p, x, y) {
   drag.pending = null;
-  const from = p.crews[0].district;
-  const targets = new Set(neighbors(from));
+  const hiring = p.slot !== null;
+  const from = hiring ? null : p.crews[0].district;
+  const targets = new Set(hiring ? game.districts.map((d) => d.id).filter((d) => canHireInto(game, ui.me, d)) : neighbors(from));
   const ghost = document.createElement('div');
   ghost.className = 'drag-ghost';
-  ghost.innerHTML = `${crewFace(p.crews[0].type, 40)}${p.crews.length > 1 ? `<span class="badge mine">${p.crews.length}</span>` : ''}`;
+  ghost.innerHTML = hiring ? crewFace(game.players[ui.me].hirePool[p.slot], 40)
+    : `${crewFace(p.crews[0].type, 40)}${p.crews.length > 1 ? `<span class="badge mine">${p.crews.length}</span>` : ''}`;
   document.body.appendChild(ghost);
   drag.active = { ...p, from, targets, ghost, over: null };
   document.body.classList.add('dragging');
@@ -383,7 +400,8 @@ function dragEnd(drop) {
   drag.justDropped = true;
   setTimeout(() => { drag.justDropped = false; }, 0);
   if (!drop || a.over === null) return;
-  for (const c of a.crews) setOrder(game, c, 'move', a.over, false);
+  if (a.slot !== null) hire(game, ui.me, a.slot, a.over);
+  else for (const c of a.crews) setOrder(game, c, 'move', a.over, false);
   sfx.click();
   render();
 }
@@ -411,8 +429,10 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drag.activ
 
 // ---------------- events ----------------
 function bind() {
-  app.querySelectorAll('[data-d]').forEach((el) => (el.onclick = () => { if (drag.justDropped) return; ui.sel = +el.dataset.d; render(); }));
+  app.querySelectorAll('[data-d]').forEach((el) => (el.onclick = () => { if (drag.justDropped) return; ui.sel = +el.dataset.d; ui.tab = 'sector'; render(); }));
+  app.querySelectorAll('[data-tab]').forEach((el) => (el.onclick = () => { ui.tab = el.dataset.tab; render(); }));
   if (!locked()) {
+    app.querySelectorAll('[data-hire-drag]').forEach((el) => el.addEventListener('pointerdown', (e) => dragDown(e, [], true, +el.dataset.hireDrag)));
     app.querySelectorAll('[data-drag]').forEach((el) => el.addEventListener('pointerdown', (e) => dragDown(e, [+el.dataset.drag], true)));
     app.querySelectorAll('[data-drag-all]').forEach((el) => el.addEventListener('pointerdown', (e) => dragDown(e, crewsIn(game, +el.dataset.dragAll, ui.me).map((c) => c.id), false)));
   }
@@ -625,6 +645,7 @@ const HELP = h`<h2 style="margin-bottom:10px">How to play</h2><div class="help">
 <p><b>Study</b> unlocks gear. Without a lab venue in the district, crews can only research up to tech 5. A crew can only use gear at or below its own tech level.</p>
 <p><b>Strikes</b>: roll a pool of dice = force + attack − target armor; 5+ hits. The target hits back with half. Disciplined fighters with empty hands take no return fire. Crews <b>laying low</b> may dodge, but they don't defend the district.</p>
 <p><b>Moving</b>: drag a crew card, or the crew badge on a sector (moves all your crews there), onto a neighbouring sector. On touch screens, press and hold a crew card briefly before dragging.</p>
+<p><b>Hiring</b>: open the <b>Hire</b> tab and drag a crew onto a sector you hold or have crews in; they report there next turn (a <b>+1</b> marks the sector). ✕ turns a crew away and a new one is offered next turn.</p>
 <p>You only see rival crews your crews can spot. More crews and sharp-eyed crews spot better.</p></div>`;
 
 boot();
