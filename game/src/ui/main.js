@@ -163,7 +163,7 @@ function renderTile(d) {
     ${d.venues.some((v) => v.type === 'hq') ? '<span class="hq">⌂</span>' : ''}
     ${movers.length ? `<span class="arrow">${arrowFor(d.id, movers[0].order.target)}</span>` : ''}
     <div class="icons">
-      ${mine.length ? `<span class="badge ${idle ? 'idle' : 'mine'}">${mine.length}${idle ? '?' : ''}</span>` : ''}
+      ${mine.length ? `<span class="badge ${idle ? 'idle' : 'mine'}" data-drag-all="${d.id}" title="Drag to move all your crews here">${mine.length}${idle ? '?' : ''}</span>` : ''}
       ${foes.length ? `<span class="badge foe">${foes.length}</span>` : ''}
       ${d.cops ? `<span class="badge cops">${DRONE_ICON}${d.cops}</span>` : ''}
       ${myVenues ? `<span class="badge ven">${'▪'.repeat(myVenues)}</span>` : ''}
@@ -227,7 +227,7 @@ function renderCrew(c) {
   const o = c.order;
   const open = ui.expanded[c.id];
   return h`
-  <div class="crew ${o ? '' : 'noorder'}">
+  <div class="crew ${o ? '' : 'noorder'}" data-drag="${c.id}">
     <div class="crewtop">${crewFace(c.type)}<div class="crewmain">
     <div class="head"><b>${esc(def.name)}</b><span class="dim">⚔${combatRating(game, c)} ⛨${s.armor} · upkeep ${def.upkeep} · tech ${techCap(game, c)}/${def.tech}</span></div>
     <div class="force ${c.force < 6 ? 'hurt' : ''}">${Array.from({ length: 10 }, (_, i) => `<i class="${i < c.force ? 'on' : ''}"></i>`).join('')}</div>
@@ -314,9 +314,98 @@ function renderHire() {
   </div>`;
 }
 
+// ---------------- drag and drop moves ----------------
+// Drag a crew card, or the crew badge on a sector (all your crews there), onto a neighbouring sector to
+// order a move. Pointer events cover mouse, pen and touch. Mouse and badge drags start once the pointer
+// travels a few pixels; touch drags on crew cards need a short press first so the side panel still scrolls.
+const drag = { pending: null, active: null, justDropped: false };
+const DRAG_START = 6, PRESS_MS = 220;
+
+function movable(ids) {
+  return ids.map((id) => game.crews.find((c) => c.id === id)).filter((c) => c && c.owner === ui.me && availableOrders(game, c).includes('move'));
+}
+
+function dragDown(e, ids, isCard) {
+  if (e.button > 0 || drag.active) return;
+  if (isCard && e.target.closest('select, button, input, label, a')) return;
+  const crews = movable(ids);
+  if (!crews.length) return;
+  const p = { crews, x: e.clientX, y: e.clientY, id: e.pointerId, touchCard: isCard && e.pointerType === 'touch', timer: 0 };
+  if (p.touchCard) p.timer = setTimeout(() => { if (drag.pending === p) dragStart(p, p.x, p.y); }, PRESS_MS);
+  drag.pending = p;
+  if (!isCard) e.preventDefault();
+}
+
+function dragStart(p, x, y) {
+  drag.pending = null;
+  const from = p.crews[0].district;
+  const targets = new Set(neighbors(from));
+  const ghost = document.createElement('div');
+  ghost.className = 'drag-ghost';
+  ghost.innerHTML = `${crewFace(p.crews[0].type, 40)}${p.crews.length > 1 ? `<span class="badge mine">${p.crews.length}</span>` : ''}`;
+  document.body.appendChild(ghost);
+  drag.active = { ...p, from, targets, ghost, over: null };
+  document.body.classList.add('dragging');
+  app.querySelectorAll('[data-d]').forEach((el) => el.classList.toggle('drop-ok', targets.has(+el.dataset.d)));
+  if (navigator.vibrate && p.touchCard) navigator.vibrate(15);
+  dragMove(x, y);
+}
+
+function dragMove(x, y) {
+  const a = drag.active;
+  a.ghost.style.transform = `translate(${x - 20}px, ${y - 20}px)`;
+  const el = document.elementFromPoint(x, y)?.closest('[data-d]');
+  const over = el && a.targets.has(+el.dataset.d) ? +el.dataset.d : null;
+  if (over !== a.over) {
+    app.querySelectorAll('.drop-hover').forEach((t) => t.classList.remove('drop-hover'));
+    if (over !== null) el.classList.add('drop-hover');
+    a.over = over;
+  }
+}
+
+function dragEnd(drop) {
+  const a = drag.active;
+  drag.active = null;
+  a.ghost.remove();
+  document.body.classList.remove('dragging');
+  app.querySelectorAll('.drop-ok, .drop-hover').forEach((t) => t.classList.remove('drop-ok', 'drop-hover'));
+  // the click that follows a drop must not select a sector or toggle a card
+  drag.justDropped = true;
+  setTimeout(() => { drag.justDropped = false; }, 0);
+  if (!drop || a.over === null) return;
+  for (const c of a.crews) setOrder(game, c, 'move', a.over, false);
+  sfx.click();
+  render();
+}
+
+window.addEventListener('pointermove', (e) => {
+  const p = drag.pending;
+  if (p && e.pointerId === p.id) {
+    const moved = Math.hypot(e.clientX - p.x, e.clientY - p.y);
+    if (p.touchCard) { if (moved > 10) { clearTimeout(p.timer); drag.pending = null; } }   // it's a scroll
+    else if (moved > DRAG_START) dragStart(p, e.clientX, e.clientY);
+  }
+  if (drag.active && e.pointerId === drag.active.id) dragMove(e.clientX, e.clientY);
+});
+window.addEventListener('pointerup', (e) => {
+  if (drag.pending?.id === e.pointerId) { clearTimeout(drag.pending.timer); drag.pending = null; }
+  if (drag.active?.id === e.pointerId) dragEnd(true);
+});
+window.addEventListener('pointercancel', (e) => {
+  if (drag.pending?.id === e.pointerId) { clearTimeout(drag.pending.timer); drag.pending = null; }
+  if (drag.active?.id === e.pointerId) dragEnd(false);
+});
+// Once a touch drag is under way, stop the page from scrolling under the finger.
+window.addEventListener('touchmove', (e) => { if (drag.active) e.preventDefault(); }, { passive: false });
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drag.active) dragEnd(false); });
+
 // ---------------- events ----------------
 function bind() {
-  app.querySelectorAll('[data-d]').forEach((el) => (el.onclick = () => { ui.sel = +el.dataset.d; render(); }));
+  app.querySelectorAll('[data-d]').forEach((el) => (el.onclick = () => { if (drag.justDropped) return; ui.sel = +el.dataset.d; render(); }));
+  if (!locked()) {
+    app.querySelectorAll('[data-drag]').forEach((el) => el.addEventListener('pointerdown', (e) => dragDown(e, [+el.dataset.drag], true)));
+    app.querySelectorAll('[data-drag-all]').forEach((el) => el.addEventListener('pointerdown', (e) => dragDown(e, crewsIn(game, +el.dataset.dragAll, ui.me).map((c) => c.id), false)));
+  }
   app.querySelectorAll('[data-order]').forEach((el) => (el.onchange = () => {
     const c = game.crews.find((x) => x.id === +el.dataset.order);
     const kind = el.value || null;
@@ -517,6 +606,7 @@ const HELP = h`<h2 style="margin-bottom:10px">How to play</h2><div class="help">
 <p><b>Claim</b> districts to collect $1/week tax and unlock <b>venues</b>. <b>Lean on</b> a venue until its resistance hits zero; then it pays cash, boosts your crews there, and adds support, which makes the district harder to take.</p>
 <p><b>Study</b> unlocks gear. Without a lab venue in the district, crews can only research up to tech 5. A crew can only use gear at or below its own tech level.</p>
 <p><b>Strikes</b>: roll a pool of dice = force + attack − target armor; 5+ hits. The target hits back with half. Disciplined fighters with empty hands take no return fire. Crews <b>laying low</b> may dodge, but they don't defend the district.</p>
+<p><b>Moving</b>: drag a crew card, or the crew badge on a sector (moves all your crews there), onto a neighbouring sector. On touch screens, press and hold a crew card briefly before dragging.</p>
 <p>You only see rival crews your crews can spot. More crews and sharp-eyed crews spot better.</p></div>`;
 
 boot();
