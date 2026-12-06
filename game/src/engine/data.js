@@ -1,5 +1,4 @@
-// Game content. Crews come from the Shadowrun-themed roster in
-// extracted/text/roster_shadowrun.md (stats in the reference game's balance);
+// Game content. Crews come from the Shadowrun-themed roster (stats in the reference game's balance);
 // gear, venues and other text are original.
 
 // Stat keys shared by crews, gear mods and venue mods.
