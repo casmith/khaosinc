@@ -1,7 +1,7 @@
 import './migrate.js';
 import { helpHtml } from './help.js';
 import { researchHtml, bindResearch } from './research.js';
-import { VENUES, CREW_BY_ID, GEAR_BY_ID, SCENARIOS, TIME_LIMITS, STAT_LABELS, STATS, BOSS_COLORS, BOSS_FACES, AI_FACES } from '../engine/data.js';
+import { VENUES, CREW_BY_ID, GEAR_BY_ID, SCENARIOS, TIME_LIMITS, LENGTH_LABELS, DIFF_LABELS, STAT_LABELS, STATS, BOSS_COLORS, BOSS_FACES, AI_FACES } from '../engine/data.js';
 import {
   newGame, resolveTurn, ORDERS, availableOrders, setOrder, studyOptions, buyOptions, neighbors, districtName,
   crewsIn, canSee, effective, combatRating, districtSupport, districtTolerance, venueDef, techCap, projectedIncome,
@@ -158,7 +158,9 @@ function seatUser(id) {
   if (!st || st.type !== 'human') return null;
   return st.username || (st.claimed ? 'guest' : null);
 }
-const userTag = (u) => (u ? ` <span class="uname">(${esc(u)})</span>` : '');
+// Usernames link to public profiles (in a new tab, so a live game isn't left behind).
+const userTag = (u) => (!u ? '' : u === 'guest' ? ' <span class="uname">(guest)</span>'
+  : ` <span class="uname">(<a class="uname" href="u/${encodeURIComponent(u)}" target="_blank" rel="noopener">${esc(u)}</a>)</span>`);
 const bossLabel = (p) => esc(p.name) + userTag(seatUser(p.id));
 const bossText = (p) => { const u = seatUser(p.id); return u ? `${p.name} (${u})` : p.name; };
 
@@ -1066,8 +1068,6 @@ refreshAccount().then(() => {
 // Multiplayer
 // =====================================================================
 const TIMER_LABELS = { 0: 'No timer', 30: '30 s', 60: '1 min', 120: '2 min', 180: '3 min', 300: '5 min' };
-const LENGTH_LABELS = { 26: '6 months', 52: '1 year', 104: '2 years', 208: '4 years' };
-const DIFF_LABELS = ['Pushover', 'Hustler', 'Kingpin', 'Psychopath'];
 
 function toast(msg, kind = '') {
   const t = document.createElement('div');
@@ -1090,6 +1090,8 @@ function bindCopy(root) {
 
 function boot() {
   const q = new URLSearchParams(location.search);
+  const prof = /\/u\/([^/]+)\/?$/.exec(location.pathname);
+  if (prof) { screen = 'profile'; return import('./profile.js').then((m) => m.openProfile(app, decodeURIComponent(prof[1]))); }
   const clean = () => history.replaceState(null, '', location.pathname);
   if (q.get('game') && q.get('token')) {
     const id = q.get('game');

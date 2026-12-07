@@ -28,6 +28,8 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function cleanUsername(u) {
   const name = String(u ?? '').trim();
   if (!USERNAME_RE.test(name)) throw bad('Usernames are 3–20 letters, digits, - or _');
+  // Shown for players without an account and for deleted ones; nobody may look like either.
+  if (['guest', 'deleted'].includes(name.toLowerCase())) throw bad('That username is reserved');
   return name;
 }
 export function cleanEmail(e) {

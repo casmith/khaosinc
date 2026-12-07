@@ -3,7 +3,7 @@
 // Env: PORT (8731), HOST (0.0.0.0), DATA_DIR (./data), MUSIC_DIR (./music), BASE_PATH (''), TRUST_PROXY (0),
 //      PUBLIC_URL (for emailed links), SMTP_HOST / SMTP_PORT / SMTP_SECURE / SMTP_USER / SMTP_PASS / MAIL_FROM
 import { createServer } from 'node:http';
-import { createReadStream, statSync, existsSync, realpathSync } from 'node:fs';
+import { createReadStream, statSync, existsSync, realpathSync, readFileSync } from 'node:fs';
 import { join, resolve, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openStore } from './store.mjs';
@@ -12,6 +12,7 @@ import { Accounts } from './accounts.mjs';
 import { createMailer } from './mail.mjs';
 import { Saves } from './saves.mjs';
 import { Results } from './results.mjs';
+import { buildProfile } from './profile.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const PORT = +(process.env.PORT || 8731);
@@ -121,6 +122,12 @@ function serveFile(req, res, file) {
   createReadStream(file).pipe(res);
 }
 
+function serveProfilePage(req, res, base) {
+  const html = readFileSync(join(ROOT, 'index.html'), 'utf8').replace('<head>', `<head>\n  <base href="${base}">`);
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'Referrer-Policy': 'no-referrer', 'Content-Length': Buffer.byteLength(html) });
+  res.end(req.method === 'HEAD' ? undefined : html);
+}
+
 // Only these trees are public; server code, data and tests are not.
 function staticPath(pathname) {
   let rel;
@@ -164,6 +171,15 @@ async function api(req, res, url) {
   if (path.startsWith('/account')) return account(req, res, path, method, body, ip);
   if (path === '/saves' || path.startsWith('/saves/')) return savesApi(req, res, path, method, body);
   let m0;
+  if (method === 'GET' && (m0 = /^\/profile\/([^/]{1,40})$/.exec(path))) {
+    if (!allow(`profile:${ip}`, 120, 60)) throw new HttpError(429, 'Slow down');
+    let name; try { name = decodeURIComponent(m0[1]); } catch { throw new HttpError(400, 'Bad username'); }
+    const acct = store.s.accountByUsername.get(name);
+    if (!acct) throw new HttpError(404, 'No player with that name');
+    const offset = Math.max(0, Math.min(10000, parseInt(url.searchParams.get('offset'), 10) || 0));
+    const usernameOf = (id) => store.s.accountById.get(id)?.username ?? null;
+    return json(res, 200, buildProfile(acct, results.forAccount(acct.id), usernameOf, { offset }));
+  }
   if (method === 'GET' && (m0 = /^\/results\/solo\/([A-Za-z0-9_-]{8,32})$/.exec(path))) {
     const a = accounts.requireAccount(playerKeyHash(req));
     return json(res, 200, results.soloStatus(a.id, m0[1]));
@@ -333,6 +349,8 @@ const server = createServer(async (req, res) => {
     if (url.pathname === '/healthz') return json(res, 200, { ok: true });
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
     if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'Method not allowed' });
+    // Profile pages are the app's own page, with a <base> so its relative links still reach the root.
+    if (/^\/u\/[^/]+\/?$/.test(url.pathname)) return serveProfilePage(req, res, url.pathname.endsWith('/') ? '../../' : '../');
     const file = staticPath(url.pathname);
     if (!file) return json(res, 404, { error: 'Not found' });
     return serveFile(req, res, file);

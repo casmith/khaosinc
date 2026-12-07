@@ -458,3 +458,31 @@ a.button:hover { border-color: var(--accent); }
 .topbar { gap: 12px; }
 .topbar .spacer { flex: 1 1 0; min-width: 0; }
 .topbar > .small + .small, .topbar .small + .small { margin-left: -6px; }
+
+/* Public profile (/u/<username>) */
+.profile a { color: var(--accent); text-decoration: none; }
+.profile a:hover { text-decoration: underline; }
+.phead { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; }
+.ptiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.ptile { background: var(--panel2); border: 1px solid var(--line); padding: 10px 12px; }
+.pval { font-size: 22px; font-weight: 700; }
+.small { font-size: 11px; }
+.ptable { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ptable td { padding: 4px 8px 4px 0; border-bottom: 1px solid var(--line); }
+.pbar { display: inline-block; width: 90px; height: 6px; background: var(--line); vertical-align: middle; }
+.pbar span { display: block; height: 100%; background: var(--accent); }
+.pcareer { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 14px; }
+.pgames { display: flex; flex-direction: column; gap: 8px; }
+.pgame { background: var(--panel2); border: 1px solid var(--line); padding: 10px 12px; }
+.pgame.won { border-left: 3px solid var(--good); }
+.pgtop { display: flex; align-items: center; gap: 12px; }
+.pginfo { flex: 1; min-width: 0; }
+.pchart { flex: none; }
+.pstand { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 12px; }
+.pstand > span { display: inline-flex; align-items: center; gap: 5px; }
+.pstand .dead { opacity: .45; }
+.pstand .me { font-weight: 700; }
+.phigh { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 6px; font-size: 12px; color: var(--dim); }
+.phigh span::before { content: '▸ '; color: var(--accent); }
+a.uname { color: var(--dim); }
+@media (max-width: 640px) { .ptiles { grid-template-columns: repeat(2, 1fr); } .pcareer { grid-template-columns: 1fr 1fr; } .pchart { display: none; } }

@@ -162,3 +162,44 @@ test('deleting an account deletes its results', async () => {
   assert.equal(results.forAccount(vex.id).length, 0);
   await results.close();
 });
+
+test('profile: records, streaks, bests, rivals and recent games, with no account ids', async () => {
+  const { buildProfile } = await import('../server/profile.mjs');
+  const me = { id: 'me1', username: 'vex', created_at: 1 };
+  const st = (seat, rank, account = null, extra = {}) => ({ seat, name: `B${seat}`, face: 'fixer', color: '#fff', human: !!account, account, rank, alive: true, outTurn: null, outBy: null, ...extra });
+  let t = 100;
+  const row = (o) => ({
+    mode: 'solo', scenario: 'wealth', time_limit: 26, difficulty: 1, players: 6, humans: 1, seat: 0, boss_name: 'Vex', face: 'don',
+    won: false, rank: 3, weeks: 26, score: 50, tally: { hired: 2, kills: 1, peakCash: 90 }, finished_at: t++, ...o,
+    summary: { standings: [st(0, o.rank ?? 3, 'me1'), st(1, 1), st(2, 2, o.opp ?? null)], rankLog: [[1, 2, 3], [3, 1, 2]] },
+  });
+  // oldest first here; forAccount returns newest first
+  const rows = [
+    row({ won: true, rank: 1, difficulty: 3, score: 400 }),
+    row({ won: true, rank: 1, scenario: 'forty', weeks: 40, score: null }),
+    row({ won: false, rank: 4, mode: 'multi', humans: 2, opp: 'kat1' }),
+    row({ won: true, rank: 1, scenario: 'forty', weeks: 31, score: null, mode: 'multi', humans: 2, opp: 'kat1' }),
+    row({ won: true, rank: 1 }),
+  ].reverse();
+  const p = buildProfile(me, rows, (id) => ({ kat1: 'kat' }[id] ?? null));
+  assert.equal(p.totals.games, 5); assert.equal(p.totals.wins, 4); assert.equal(p.totals.winRate, 80);
+  assert.equal(p.totals.bestStreak, 2); assert.equal(p.totals.currentStreak, 2);
+  assert.equal(p.byDifficulty[3].wins, 1); assert.equal(p.byDifficulty[1].games, 4);
+  const forty = p.byScenario.find((s) => s.scenario === 'forty'), wealth = p.byScenario.find((s) => s.scenario === 'wealth');
+  assert.equal(forty.fastestWin, 31); assert.equal(forty.bestScore, null);
+  assert.equal(wealth.bestScore, 400); assert.equal(wealth.fastestWin, null);
+  assert.deepEqual(p.byMode.multi, { games: 2, wins: 1, winRate: 50, avgRank: 2.5 });
+  assert.deepEqual(p.rivals, [{ username: 'kat', beaten: 1 }], 'finished ahead of kat once (rank 1 vs 2), behind once');
+  assert.equal(p.career.hired, 10); assert.equal(p.career.peakCash, 90);
+  assert.equal(p.face, 'don');
+  assert.equal(p.recent.length, 5); assert.equal(p.more, false);
+  assert.equal(p.recent[0].standings[0].username, 'vex');
+  assert.equal(p.recent[1].standings[2].username, 'kat');
+  const json = JSON.stringify(p);
+  assert.ok(!json.includes('me1') && !json.includes('kat1'), 'account ids never leave the server');
+  const many = buildProfile(me, Array.from({ length: 23 }, () => row({})), () => null, { offset: 20 });
+  assert.equal(many.recent.length, 3); assert.equal(many.more, false);
+  assert.equal(buildProfile(me, Array.from({ length: 23 }, () => row({})), () => null).more, true);
+  const gone = buildProfile(me, [row({ mode: 'multi', opp: 'zz9' })], () => null);
+  assert.equal(gone.recent[0].standings[2].username, '(deleted)');
+});

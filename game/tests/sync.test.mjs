@@ -274,3 +274,18 @@ test('server: a finished game uploaded with its save goes on the profile once re
   for (let i = 0; i < 40 && (st = await a.api('GET', 'results/solo/finished01')).status === 'pending'; i++) await new Promise((r) => setTimeout(r, 100));
   assert.equal(st.status, 'recorded');
 });
+
+test('server: profiles are public, by username in any case; the page works under /u/', async () => {
+  const a = new Browser();
+  const name = uniq('Prof');
+  await a.register(name);
+  const anon = new Browser();
+  const p = await anon.api('GET', `profile/${name.toLowerCase()}`);
+  assert.equal(p.username, name); assert.equal(p.totals.games, 0); assert.deepEqual(p.recent, []);
+  assert.equal(JSON.stringify(p).includes('@example.test'), false, 'no email');
+  await assert.rejects(anon.api('GET', 'profile/nobody-here'), (e) => e.status === 404);
+  const html = await (await fetch(`${BASE}/u/${name}`)).text();
+  assert.match(html, /<base href="\.\.\/">/);
+  assert.match(await (await fetch(`${BASE}/u/${name}/`)).text(), /<base href="\.\.\/\.\.\/">/);
+  await assert.rejects(new Browser().register('Guest'), (e) => e.status === 400, 'reserved');
+});

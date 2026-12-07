@@ -203,6 +203,21 @@ shown, since that would leak positions in live multiplayer games.
 chose. It never shows email, browsers or account ids. Rank charts use ranks, never cash or scores
 from games in progress. No "hide my profile" setting for now.
 
+### As built (phase 3)
+
+- **Data:** `GET /api/profile/:username` (case-insensitive, `?offset=` pages recent games 10 at a
+  time) is built by `server/profile.mjs` from the result rows on every request; no cache was
+  needed. Account ids are swapped for usernames before anything leaves the server: deleted players
+  show "(deleted)" and guests show nothing. Rate limit: 120 a minute per IP.
+- **The page:** the server serves `index.html` for `/u/<name>` with a `<base>` tag, so every
+  relative link still reaches the site root; `src/ui/profile.js` draws the page.
+- **Links:** "Your profile" in the account panel. Usernames in lobbies, seats, chat and the final
+  report link to profiles in a new tab, so a live game isn't left behind. The guest placeholder
+  isn't linked.
+- **Reserved names:** "guest" and "deleted" can't be registered or taken in a rename, since they'd
+  look like the labels for players without accounts.
+- **Achievements strip:** left out until achievements exist, rather than an empty placeholder.
+
 ## 5. Achievements, later
 
 An achievement is a pure function over one finished game's result row (with its tally) plus the
