@@ -20,6 +20,8 @@ const MUSIC_DIR = resolve(process.env.MUSIC_DIR || join(ROOT, 'music'));
 const BASE_PATH = (process.env.BASE_PATH || '').replace(/\/+$/, '');
 const TRUST_PROXY = /^(1|true|yes)$/i.test(process.env.TRUST_PROXY || '');
 const MAX_BODY = 512 * 1024;
+// Saved games carry their order log (about 1 KB a week, more with big crew rosters).
+const MAX_SAVE_BODY = 2 * 1024 * 1024;
 
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 const store = openStore(DATA_DIR);
@@ -66,12 +68,12 @@ function json(res, status, data) {
   res.end(body);
 }
 
-function readBody(req) {
+function readBody(req, max = MAX_BODY) {
   return new Promise((ok, fail) => {
     let size = 0; const chunks = [];
     req.on('data', (c) => {
       size += c.length;
-      if (size > MAX_BODY) { fail(new HttpError(413, 'Request too large')); req.destroy(); return; }
+      if (size > max) { fail(new HttpError(413, 'Request too large')); req.destroy(); return; }
       chunks.push(c);
     });
     req.on('end', () => {
@@ -140,7 +142,7 @@ async function api(req, res, url) {
   const method = req.method;
   // Generous per-IP cap (several players may share one home IP); finer limits per action below.
   if (method !== 'GET' && !allow(`post:${ip}`, 1200, 300)) throw new HttpError(429, 'Slow down');
-  const body = method === 'POST' || method === 'PUT' ? await readBody(req) : {};
+  const body = method === 'POST' || method === 'PUT' ? await readBody(req, path.startsWith('/saves/') ? MAX_SAVE_BODY : MAX_BODY) : {};
 
   // Lobby
   if (method === 'GET' && path === '/games') return json(res, 200, { games: rooms.openGames() });

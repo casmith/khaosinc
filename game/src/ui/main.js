@@ -120,7 +120,7 @@ function renderSetup() {
   app.querySelector('#start').onclick = () => {
     startMusic();
     const humans = bosses.slice(0, setup.humans);
-    local = newGame({ ...setup, names: humans.map((b, i) => bossName(i)), faces: humans.map((b) => b.face), seed: (Math.random() * 2 ** 31) | 0 });
+    local = newGame({ ...setup, names: humans.map((b, i) => bossName(i)), faces: humans.map((b) => b.face), seed: (Math.random() * 2 ** 31) | 0, record: true });
     ui = { sel: local.players[0].home, me: 0, modal: null, expanded: {}, tab: 'sector' };
     showLocal(0);
     render();

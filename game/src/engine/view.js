@@ -1,7 +1,7 @@
 // Orders-as-data and per-seat views. Shared by local hotseat play and the multiplayer server.
 import { GEAR_BY_ID, VENUE_BY_ID } from './data.js';
 import {
-  ranks,
+  ranks, logAction,
   ORDERS, availableOrders, studyOptions, buyOptions, neighbors, crewsIn, canSee, canHireInto, score, TUNING,
 } from './rules.js';
 
@@ -16,6 +16,22 @@ export function collectOrders(game, p) {
   const crews = {};
   for (const c of game.crews) if (c.owner === p) crews[c.id] = c.order ? clone(c.order) : null;
   return { crews, hires: clone(pl.hires || []), fires: clone(pl.fires || []) };
+}
+
+// For the replay log: the payload as applyOrders reads it, minus empty crew orders (a missing
+// order and a null one are treated the same).
+function compactOrders(payload) {
+  if (!payload || typeof payload !== 'object') return payload ?? null;
+  const out = clone(payload);
+  if (out.crews && typeof out.crews === 'object') {
+    for (const k of Object.keys(out.crews)) {
+      const o = out.crews[k];
+      if (o == null) delete out.crews[k];
+      else if (o && typeof o === 'object' && o.continuous === false) delete o.continuous;
+    }
+  }
+  for (const k of ['hires', 'fires']) if (Array.isArray(out[k]) && !out[k].length) delete out[k];
+  return out;
 }
 
 // Validate one order against the authoritative game. Returns a clean order or null.
@@ -65,6 +81,7 @@ export function validateOrder(game, crew, order) {
 // Apply a seat's orders to the authoritative game. Anything illegal is dropped.
 // Returns the number of rejected entries (useful for logging and tests).
 export function applyOrders(game, p, payload) {
+  logAction(game, { p, o: compactOrders(payload) });
   let rejected = 0;
   const pl = game.players[p];
   if (!pl?.alive || !payload || typeof payload !== 'object') return 0;
