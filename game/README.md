@@ -14,7 +14,9 @@ cd game
 node server/index.mjs        # http://<this machine>:8731
 ```
 
-Single-player and hotseat games run entirely in the browser (saved in localStorage). The server
+Single-player and hotseat games run entirely in the browser. Every game you start is autosaved
+in its own slot in localStorage; **Saved games** on the title screen lists them so you can continue,
+export or delete any of them (and import an exported file). The server
 adds multiplayer and stores those games in `data/khaos.db` (older installs: `blacktide.db` is renamed on first start). Back that file up to keep your saves.
 
 Settings come from environment variables: `PORT` (8731), `HOST` (0.0.0.0), `DATA_DIR` (./data),

@@ -12,6 +12,7 @@ import { viewFor, collectOrders, applyOrders } from '../engine/view.js';
 import { api, Session, playerName, setPlayerName, playerFace, setPlayerFace, seatFor, saveSeat, forgetSeat } from './net.js';
 import { cityMap, gearIcon, venueIcon, venueMark, VENUE_MARKS, skyline, sfx, toggleSound, soundOn, DRONE_ICON } from './art.js';
 import { watchFights, demoFight } from './battle.js';
+import { createSaves, exportFile } from './saves.js';
 import { music, start as startMusic, next as nextTrack, prev as prevTrack, setEnabled as setMusic, setVolume, trackLabel } from './music.js';
 
 // Crew portraits are 120×120 pixel art from tools/crew-portraits/make-crew-portraits.mjs; 60 and 120 keep them crisp.
@@ -23,7 +24,7 @@ const faceImg = (face, size = 22, cls = '') => `<img class="portrait boss-face $
 const bossFace = (p, size = 28) => faceImg(faceOf(p), size);
 
 const app = document.getElementById('app');
-const SAVE_KEY = 'khaos-save';
+const saves = createSaves(localStorage);
 // `game` is always the current seat's *view*: local hotseat and multiplayer render the same way.
 let game = null;
 let local = null;   // full engine state in local/hotseat mode
@@ -66,7 +67,7 @@ const signed = (n) => (n > 0 ? `+${n}` : `${n}`);
 
 // ---------------- setup screen ----------------
 function renderSetup() {
-  const saved = localStorage.getItem(SAVE_KEY);
+  const saved = saves.list();
   app.innerHTML = h`
   <div class="setup">
     <div class="hero">${skyline()}<img class="logo-img" src="src/ui/logo.png" width="384" height="96" alt="Khaos, Inc."></div>
@@ -91,7 +92,7 @@ function renderSetup() {
     <div class="row">
       <button class="primary" id="start">Take the city</button>
       <button id="mp">Multiplayer</button>
-      ${saved ? '<button id="load">Continue saved game</button>' : ''}
+      ${saved.length ? h`<button id="continue" title="${esc(saveTitle(saved[0]))}">Continue</button><button id="saves">Saved games (${saved.length})</button>` : ''}
       <span class="spacer"></span>
       <button id="howto">Help</button>
     </div>
@@ -121,13 +122,101 @@ function renderSetup() {
     render();
   };
   app.querySelector('#mp').onclick = () => { startMusic(); openLobby(); };
-  const load = app.querySelector('#load');
-  if (load) load.onclick = () => {
-    startMusic(); local = JSON.parse(saved);
-    const first = firstLocalHuman();
-    ui = { sel: local.players[first].home, me: first, modal: null, expanded: {}, tab: 'sector' };
-    showLocal(first); render(); };
+  app.querySelector('#continue')?.addEventListener('click', () => continueSave(saved[0].id));
+  app.querySelector('#saves')?.addEventListener('click', () => renderSaves());
   app.querySelector('#howto').onclick = () => { ui.modal = 'help'; renderModal(); };
+}
+
+// ---------------- saved games ----------------
+// Writes the local game to its slot. A full browser storage is reported, never swallowed.
+function saveLocal() {
+  try { saves.save(local); return true; } catch (e) {
+    console.error(e);
+    toast(e?.name === 'QuotaExceededError' ? "Couldn't save: this browser's storage is full. Delete some old saved games." : "Couldn't save the game.", 'bad');
+    return false;
+  }
+}
+
+function continueSave(id) {
+  let g;
+  try { g = saves.load(id); } catch (e) { console.error(e); }
+  if (!g) { toast("That saved game couldn't be opened.", 'bad'); return renderSaves(); }
+  startMusic();
+  local = g;
+  const first = firstLocalHuman();
+  ui = { sel: local.players[first].home, me: first, modal: null, expanded: {}, tab: 'sector' };
+  showLocal(first); render();
+}
+
+const ago = (t) => {
+  const s = Math.max(0, (Date.now() - t) / 1000);
+  if (s < 60) return 'just now';
+  const [n, u] = s < 3600 ? [s / 60, 'minute'] : s < 86400 ? [s / 3600, 'hour'] : s < 86400 * 30 ? [s / 86400, 'day'] : [0, ''];
+  if (!u) return new Date(t).toLocaleDateString();
+  const k = Math.floor(n);
+  return `${k} ${u}${k === 1 ? '' : 's'} ago`;
+};
+const saveWeek = (sv) => (SCENARIOS[sv.scenario]?.timed ? `Week ${Math.min(sv.week, sv.timeLimit)} of ${sv.timeLimit}` : `Week ${sv.week}`);
+const saveNames = (sv) => { const n = sv.humans.map((x) => x.name); return n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0] || ''; };
+const saveTitle = (sv) => `${SCENARIOS[sv.scenario]?.name || sv.scenario}, ${saveWeek(sv).toLowerCase()}, ${saveNames(sv)}`;
+function saveStatus(sv) {
+  if (!sv.over) return '<span class="good">In progress</span>';
+  if (!sv.winner) return '<span class="dim">Over · nobody won</span>';
+  if (!sv.winner.human) return '<span class="bad">Lost</span>';
+  return `<span class="warn">${sv.humans.length > 1 ? `${esc(sv.winner.name)} won` : 'Won'}</span>`;
+}
+
+function download(name, data) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function renderSaves() {
+  screen = 'saves';
+  const list = saves.list();
+  app.innerHTML = h`
+  <div class="setup">
+    <div class="row" style="margin-bottom:14px"><h2 style="margin:0">Saved games</h2><span class="spacer"></span><button id="back">← Title</button></div>
+    ${list.length ? h`<div class="savelist">${list.map((sv) => h`
+      <div class="savecard" data-sid="${esc(sv.id)}">
+        <div class="savefaces">${sv.humans.map((x) => `<span class="${x.alive === false ? 'dead' : ''}" title="${esc(x.name)}">${faceImg(BOSS_FACES.includes(x.face) ? x.face : BOSS_FACES[0], 48)}</span>`).join('')}</div>
+        <div class="saveinfo">
+          <b>${esc(saveNames(sv))}</b>
+          <div>${esc(SCENARIOS[sv.scenario]?.name || sv.scenario)} · ${saveWeek(sv)} · ${DIFF_LABELS[sv.difficulty] || ''} rivals</div>
+          <div class="dim">${saveStatus(sv)} · last played ${ago(sv.updatedAt)}</div>
+        </div>
+        <div class="saveacts">
+          <button class="primary" data-cont>Continue</button>
+          <button data-export>Export</button>
+          <button data-delete>Delete</button>
+        </div>
+      </div>`).join('')}</div>` : '<p class="dim">No saved games on this browser yet. Every week you play is saved automatically.</p>'}
+    <div class="row" style="margin-top:16px">
+      <label class="button">Import a save file <input type="file" id="importsave" accept=".json,application/json" hidden></label>
+      <span class="dim">Single-player and hotseat games are saved in this browser.</span>
+    </div>
+  </div>`;
+  app.querySelector('#back').onclick = () => { screen = 'setup'; renderSetup(); };
+  app.querySelectorAll('.savecard').forEach((el) => {
+    const id = el.dataset.sid;
+    el.querySelector('[data-cont]').onclick = () => continueSave(id);
+    el.querySelector('[data-delete]').onclick = () => { ui.modal = { deleteSave: id }; renderModal(); };
+    el.querySelector('[data-export]').onclick = () => {
+      const g = saves.load(id);
+      if (!g) return toast("That saved game couldn't be opened.", 'bad');
+      download(`khaos-inc-${g.scenario}-week${g.turn}.json`, exportFile(g));
+    };
+  });
+  app.querySelector('#importsave').onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    try { saves.importFile(JSON.parse(await f.text())); toast('Imported.'); } catch (err) {
+      toast(err?.name === 'QuotaExceededError' ? "Couldn't import: this browser's storage is full." : err.message || "Couldn't import that file.", 'bad');
+    }
+    renderSaves();
+  };
 }
 
 const firstLocalHuman = () => Math.max(0, local.players.findIndex((p) => p.human && p.alive));
@@ -606,7 +695,7 @@ function endTurn() {
   }
   for (const p of local.players) if (!p.human) planAI(local, p.id);
   resolveTurn(local);
-  localStorage.setItem(SAVE_KEY, JSON.stringify(local));
+  saveLocal();
   showLocal(firstLocalHuman());
   render();
   showTurnResults();
@@ -737,6 +826,13 @@ function renderModal() {
   } else if (m.confirm) {
     body = h`<h2 style="margin-bottom:12px">${net ? 'Lock in your orders?' : 'End the turn?'}</h2><p>${esc(m.confirm)}</p>
       <div class="row" style="justify-content:flex-end"><button data-close>Keep planning</button><button class="primary" data-force>${net ? 'Lock in' : 'End turn anyway'}</button></div>`;
+  } else if (m.deleteSave) {
+    const sv = saves.list().find((x) => x.id === m.deleteSave);
+    if (!sv) { ui.modal = null; return; }
+    body = h`<h2 style="margin-bottom:12px">Abandon this game?</h2>
+      <p>${esc(saveTitle(sv))}.</p>
+      <p class="dim">It will be deleted from this browser. This can't be undone.</p>
+      <div class="row" style="justify-content:flex-end"><button class="primary" data-close>Keep it</button><button class="danger" data-del-confirm>Delete game</button></div>`;
   } else if (m.pass) {
     const nextP = game.players.find((p) => p.name === m.pass);
     body = h`<div class="row" style="gap:14px">${nextP ? bossFace(nextP, 96) : ''}<h2>Pass to ${esc(m.pass)}</h2></div><p class="dim">No peeking.</p><div class="row" style="justify-content:flex-end"><button class="primary" data-close>I'm ${esc(m.pass)}</button></div>`;
@@ -745,7 +841,8 @@ function renderModal() {
   document.body.appendChild(wrap);
   wrap.querySelectorAll('[data-close]').forEach((b) => (b.onclick = () => { ui.modal = null; wrap.remove(); }));
   wrap.querySelector('[data-force]')?.addEventListener('click', () => { ui.modal = null; ui.confirmIdle = true; wrap.remove(); endTurn(); });
-  wrap.querySelector('[data-save]')?.addEventListener('click', () => { localStorage.setItem(SAVE_KEY, JSON.stringify(local)); ui.modal = null; wrap.remove(); toast('Saved.'); });
+  wrap.querySelector('[data-save]')?.addEventListener('click', () => { if (saveLocal()) { ui.modal = null; wrap.remove(); toast('Saved.'); } });
+  wrap.querySelector('[data-del-confirm]')?.addEventListener('click', () => { saves.remove(m.deleteSave); ui.modal = null; wrap.remove(); toast('Saved game deleted.'); renderSaves(); });
   wrap.querySelector('[data-quit]')?.addEventListener('click', () => { ui.modal = null; wrap.remove(); game = null; local = null; screen = 'setup'; renderSetup(); });
   if (net) bindNetModal(wrap);
   bindMusic(wrap);
