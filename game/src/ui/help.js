@@ -15,10 +15,11 @@ anyone else's orders until the week resolves.</p>
 <p>When everyone ends their turn, orders resolve in phases, in this order:</p>
 <ol>
   <li><b>Instant</b>: Rest, Lay low, Lean on, Study, Pay off, Tip off.</li>
+  <li><b>Hustle rolls</b>: hustlers roll at their force before any fighting, and raids are decided.</li>
   <li><b>Strikes</b>: every Strike, plus patrol drones in locked-down districts. Damage is simultaneous: a crew
     knocked to zero still gets its hits in, and falls when the phase ends.</li>
   <li><b>Transactions</b>: Buy gear, Hand off, Fence.</li>
-  <li><b>Hustle</b>: cash, heat and raids.</li>
+  <li><b>Hustle pay</b>: hustlers still standing get their take.</li>
   <li><b>Movement</b>: Move, Disband.</li>
   <li><b>Claims</b>: districts change hands.</li>
   <li><b>Hires</b>: a crew you hired arrives; a turned-away crew is replaced.</li>
@@ -29,10 +30,13 @@ a time before the week's report.</p>
 <p><b>Hustle</b> is your main income. Each district you own pays $${T.districtTax} a week, and venues you control pay
 their listed cash. Every crew costs its <b>upkeep</b> each week. You start with $${T.startCash}.</p>
 <h3>Heat and raids</h3>
-<p>Every success a hustler rolls adds 1 <b>heat</b> to its district that week. If total heat beats the district's
-<b>tolerance</b>, there's a raid: nobody hustling there gets paid. ${T.raidsToLose} raids within ${T.raidWindow} weeks and the
-owner loses the district, and patrol drones lock it down for ${T.copsMinTurns}–${T.copsMaxTurns} weeks (longer while people keep
-hustling there). Drones attack every crew in the district and nobody can claim it.</p>
+<p>Every success a hustler rolls adds 1 <b>heat</b> to its district that week, from every boss hustling there. Heat
+doesn't carry over: each week starts from zero. If the week's heat beats the district's <b>tolerance</b>, there's a
+raid and nobody hustling there gets paid. The ${T.raidsToLose === 3 ? 'third' : `${T.raidsToLose}th`} raid within ${T.raidWindow + 1} weeks
+(this one and the ${T.raidWindow} before) costs the owner the district and its venues, and patrol drones lock it down for
+${T.copsMinTurns}–${T.copsMaxTurns} weeks. Any raid in the ${T.raidWindow} weeks after that keeps them there another
+${T.copsMinTurns}–${T.copsMaxTurns}. Drones attack every crew in the district and nobody can claim it. A district whose
+venues drag its tolerance below zero gets raided even when nobody hustles there.</p>
 <h3>Territory</h3>
 <p><b>Claim</b> a district to own it. Owning it pays tax, lets your crews <b>Lean on</b> its venues, and gives your
 crews there the bonuses of the venues you control. Venues also add <b>support</b>, which makes the district
@@ -73,7 +77,7 @@ const STATS = [
     Rival crews with stealth at or below the score are seen. Perception also cuts a laying-low target's chance to dodge you.`,
     'Spotting rivals so you can strike them.'],
   ['Hustle', 'Chaos', `Hustle rolls district class + hustle + force dice. Each success is $1 in a district you own, $0.50
-    (rounded down per crew) in anyone else's, and 1 heat. District class is its tier + 2, so richer districts pay more.`,
+    (rounded down for each boss) in anyone else's, and 1 heat. District class is its tier + 2, so richer districts pay more.`,
     'Hustle orders.'],
   ['Muscle', 'Control', `Claim power = force + muscle. Challengers add up their claim power and subtract the district's
     class + support; the owner adds up the claim power of its crews there that aren't laying low. The highest total
@@ -118,8 +122,8 @@ const ORDERS_HTML = `
 <tr><td><b>Rest</b> ⟳</td><td class="dim">Heal</td><td>Recover force (see Recover). Stops by itself at full force.</td></tr>
 <tr><td><b>Lay low</b> ⟳</td><td class="dim">Hide</td><td>Strikes against the crew may miss and drones hit it less, but it doesn't hit back and doesn't count when defending a claim.</td></tr>
 <tr><td><b>Study</b> ⟳</td><td class="dim">Research</td><td>Research gear so you can buy it (see Tinker and Tech).</td></tr>
-<tr><td><b>Pay off</b> ⟳</td><td class="dim">Bribe</td><td>Spend $${T.payoffCost} to raise the district's tolerance by ${T.payoffAmount}. The bonus fades by 1 a week.</td></tr>
-<tr><td><b>Tip off</b> ⟳</td><td class="dim">Snitch</td><td>Lower the district's tolerance by ${T.tipoffAmount} (fading by 1 a week), to get rivals raided.</td></tr>
+<tr><td><b>Pay off</b> ⟳</td><td class="dim">Bribe</td><td>Spend $${T.payoffCost} to raise the district's tolerance by ${T.payoffAmount}, from next week. The bonus fades by 1 a week.</td></tr>
+<tr><td><b>Tip off</b> ⟳</td><td class="dim">Snitch</td><td>Lower the district's tolerance by ${T.tipoffAmount} from next week (fading by 1 a week), to get rivals raided.</td></tr>
 <tr><td><b>Strike</b></td><td class="dim">Attack</td><td>Attack one rival crew you can see in the same district.</td></tr>
 <tr><td><b>Buy gear</b></td><td class="dim">Equip</td><td>Buy researched gear the crew can use; it replaces whatever was in that slot.</td></tr>
 <tr><td><b>Hand off</b></td><td class="dim">Give</td><td>Swap gear with another of your crews in the same district.</td></tr>
@@ -128,10 +132,12 @@ const ORDERS_HTML = `
 <tr><td><b>Disband</b></td><td class="dim">Terminate</td><td>Let the crew go for good; no more upkeep.</td></tr>
 </table>
 <h3>Districts</h3>
-<p><b>Tier</b> (◆ to ◆◆◆◆) is how rich a district is: tier 4 sits in the centre. <b>Class</b> = tier + 2, and is added
-to hustle dice and to what a challenger must overcome to claim it. <b>Tolerance</b> starts at ${15} − tier, and moves
-with Pay off, Tip off and venues. <b>Support</b> is the total from venues the owner controls. <b>Raids (5t)</b> counts
-recent raids; at ${T.raidsToLose} the owner loses it.</p>
+<p><b>Tier</b> (◆ to ◆◆◆◆◆) is how rich a district is. Wealth is scattered across the city in clumps, so rich
+and poor districts sit side by side. <b>Class</b> = tier + 2, and is added
+to hustle dice and to what a challenger must overcome to claim it. <b>Tolerance</b> starts at ${15} − tier and moves
+with Pay off, Tip off and venues (Pay off and Tip off can't take it past ${T.tolMin}–${T.tolMax} before venues). The tolerance
+shown is the one this week's hustling is judged against; Pay off and Tip off change it from next week. <b>Support</b> is the total from venues the owner controls. <b>Raids</b> counts raids in
+the last ${T.raidWindow + 1} weeks; the ${T.raidsToLose === 3 ? 'third' : `${T.raidsToLose}th`} costs the owner the district.</p>
 <h3>Venues</h3>
 <p>Each district has up to three venues; a boss's home district has a Safehouse in place of one. Lean on a venue to
 control it, then it gives (as listed on its card): <b>$</b> cash a week, <b>support</b> for the district, <b>tol</b>
@@ -157,15 +163,17 @@ this is what to relearn.</p>
 <ul>
 <li>Three crews for hire; one hire <i>or</i> one turn-away a week. Hires arrive next week with force ${T.hireForceMin}–${T.hireForceMax}.</li>
 <li>Up to ${T.maxCrewsPerDistrict} crews per district and ${T.maxCrews} overall; $${T.startCash} to start; $${T.districtTax} a week per district owned.</li>
-<li>Simultaneous damage, and the order phases: instant, combat, transactions, chaos (hustle), movement, control (claims), hire.</li>
+<li>Hustle, heat and raids: each crew rolls class + hustle + force, tolerance is 15 − tier, the third raid in
+  ${T.raidWindow + 1} weeks costs the district, and AI bosses get the original's hustle edge on harder settings.</li>
+<li>Simultaneous damage, and the order phases as the game actually runs them: instant, hustle rolls and raids, combat
+  (patrols included), transactions, hustle pay, movement, control (claims), hire. (The original manual puts chaos after
+  transactions, but its code rolls it first.)</li>
 </ul>
 <h3>Different</h3>
 <ul>
 <li><b>Combat</b> is a dice pool: force + attack + weapon skill − target armor, successes on 5–6, with the target
   hitting back for half. Which skill counts depends on the weapon type (see Stats → Weapons).</li>
 <li><b>Claims</b> are a straight comparison of force + muscle against class + support, with no dice.</li>
-<li><b>Raids</b> come from heat: each hustle success is heat, and beating tolerance means nobody hustling there gets
-  paid. ${T.raidsToLose} raids in ${T.raidWindow} weeks costs the district and brings a drone lockdown.</li>
 <li><b>Seeing rivals</b> pools your crews: the best perception plus a bonus for each extra crew.</li>
 <li><b>Research</b> only counts 6s, crews pool points on the same item, and labs and colleges set how high you can research.</li>
 <li><b>Venue bonuses</b> apply only to your crews standing in that district.</li>
