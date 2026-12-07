@@ -94,7 +94,10 @@ test('mailer: log mode writes the message to the log; SMTP failures return false
   assert.equal(logMailer.mode, 'log');
   assert.equal(await logMailer.send(msg), true);
   assert.match(lines[0], /not sent.*Reset your password[\s\S]*\?reset=abc/);
-  const bad = createMailer({ SMTP_HOST: '127.0.0.1', SMTP_PORT: '1', SMTP_SECURE: 'none' }, (l) => lines.push(l));
+  const half = createMailer({ SMTP_HOST: 'smtp.example.test' }, (l) => lines.push(l));
+  assert.equal(half.mode, 'log', 'no MAIL_FROM yet (e.g. the secret is missing): log, don’t fail to send');
+  assert.match(lines.at(-1), /MAIL_FROM is not/);
+  const bad = createMailer({ SMTP_HOST: '127.0.0.1', SMTP_PORT: '1', SMTP_SECURE: 'none', MAIL_FROM: 'k <k@k.test>' }, (l) => lines.push(l));
   assert.equal(bad.mode, 'smtp');
   assert.equal(await bad.send(msg), false);
   assert.match(lines.at(-1), /could not send/);

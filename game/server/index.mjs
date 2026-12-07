@@ -28,7 +28,7 @@ const rooms = new Rooms(store, log);
 const PUBLIC_URL = (process.env.PUBLIC_URL || `http://localhost:${PORT}${BASE_PATH}`).replace(/\/+$/, '');
 const mailer = createMailer(process.env, log);
 if (mailer.mode === 'smtp' && !process.env.PUBLIC_URL) log('warning: SMTP is set up but PUBLIC_URL is not; emailed links will point at', PUBLIC_URL);
-if (mailer.mode === 'log') log('no SMTP_HOST set: account emails (verification, password reset) are written to this log instead of sent');
+if (mailer.mode === 'log') log('email not set up (SMTP_HOST and MAIL_FROM): account emails (verification, password reset) are written to this log instead of sent');
 const accounts = new Accounts(store, rooms, log, { mailer, publicUrl: PUBLIC_URL });
 const saves = new Saves(store);
 accounts.saves = saves;   // account deletion removes them

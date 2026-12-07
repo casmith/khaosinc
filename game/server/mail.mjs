@@ -122,17 +122,20 @@ export async function sendSmtp({ host, port, secure = 'starttls', user, pass, fr
 }
 
 // env: SMTP_HOST, SMTP_PORT, SMTP_SECURE (starttls | tls | none), SMTP_USER, SMTP_PASS, MAIL_FROM
+// Sending needs both SMTP_HOST and MAIL_FROM (a provider rejects a made-up sender); with only one
+// of them, e.g. while the credentials secret is still missing, emails are logged instead.
 export function createMailer(env = process.env, log = console.log) {
   const host = env.SMTP_HOST || '';
   const secure = ['starttls', 'tls', 'none'].includes(env.SMTP_SECURE) ? env.SMTP_SECURE : 'starttls';
   const port = +(env.SMTP_PORT || (secure === 'tls' ? 465 : secure === 'none' ? 25 : 587));
-  const from = env.MAIL_FROM || (host ? `Khaos, Inc. <noreply@${host}>` : 'Khaos, Inc. <noreply@localhost>');
-  const mode = host ? 'smtp' : 'log';
+  const from = env.MAIL_FROM || 'Khaos, Inc. <noreply@localhost>';
+  const mode = host && env.MAIL_FROM ? 'smtp' : 'log';
+  if (host && !env.MAIL_FROM) log('warning: SMTP_HOST is set but MAIL_FROM is not, so account emails are written to the log instead of sent');
   return {
     mode,
     // Never throws: failures are logged (without the message, which may hold a link).
     async send({ to, subject, text }) {
-      if (mode === 'log') { log(`[mail] (no SMTP_HOST set, not sent) to ${to}: ${subject}\n${text}`); return true; }
+      if (mode === 'log') { log(`[mail] (email not set up, not sent) to ${to}: ${subject}\n${text}`); return true; }
       try {
         await sendSmtp({ host, port, secure, user: env.SMTP_USER, pass: env.SMTP_PASS, from, to, subject, text });
         log(`[mail] sent "${subject}"`);
