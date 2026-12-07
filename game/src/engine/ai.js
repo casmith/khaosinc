@@ -1,12 +1,13 @@
 import { CREW_BY_ID, GEAR_BY_ID, VENUE_BY_ID } from './data.js';
 import {
   TUNING, crewsIn, effective, combatRating, availableOrders, studyOptions, buyOptions, setOrder, hire,
-  neighbors, canSee, districtTolerance, canHireInto, projectedIncome, upkeepOf, gearPrice, coords,
+  neighbors, canSee, districtTolerance, canHireInto, projectedIncome, upkeepOf, gearPrice, coords, logAction,
 } from './rules.js';
 import { roll, chance } from './rng.js';
 
 // Difficulty: 0 easy .. 3 brutal. Higher = more aggression and better spending discipline.
 export function planAI(game, p) {
+  logAction(game, { p, ai: 1 });
   const pl = game.players[p];
   if (!pl.alive) return;
   const diff = game.difficulty;

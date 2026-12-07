@@ -301,6 +301,8 @@ export const SCENARIOS = {
 };
 
 export const TIME_LIMITS = [26, 52, 104, 208];
+export const LENGTH_LABELS = { 26: '6 months', 52: '1 year', 104: '2 years', 208: '4 years' };
+export const DIFF_LABELS = ['Pushover', 'Hustler', 'Kingpin', 'Psychopath'];
 
 export const SWEEP_WEIGHTS = {
   26: { support: 10, district: 30 },

@@ -28,6 +28,8 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function cleanUsername(u) {
   const name = String(u ?? '').trim();
   if (!USERNAME_RE.test(name)) throw bad('Usernames are 3–20 letters, digits, - or _');
+  // Shown for players without an account and for deleted ones; nobody may look like either.
+  if (['guest', 'deleted'].includes(name.toLowerCase())) throw bad('That username is reserved');
   return name;
 }
 export function cleanEmail(e) {
@@ -66,6 +68,7 @@ export class Accounts {
     this.rooms = rooms;
     this.log = log;
     this.seen = new Map();   // key hash -> last time devices.last_seen was written
+    this.accountIdOf = (owner) => (owner.startsWith('acct:') ? this.s.accountByOwner.get(owner)?.id ?? null : null);
     rooms.usernameOf = (owner) => (owner.startsWith('acct:') ? this.s.accountByOwner.get(owner)?.username ?? null : null);
     // Compared against when the login name is unknown, so both cases take the same time.
     this.dummy = hashPassword(randomBytes(16).toString('hex'));

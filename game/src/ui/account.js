@@ -116,7 +116,7 @@ function signedInBody() {
     : '<div class="dim">Loading…</div>';
   const del = v.form.confirmName ?? '';
   return `
-    <h2 style="margin-bottom:6px">${esc(account.username)}</h2>
+    <h2 style="margin-bottom:6px">${esc(account.username)} <a class="small" style="font-weight:400;color:var(--accent)" href="u/${encodeURIComponent(account.username)}">Your profile →</a></h2>
     <div class="dim" style="margin-bottom:12px">${esc(account.email)}${account.emailVerified ? ' · verified' : ` · not verified yet <button class="small" data-resend ${v.busy ? 'disabled' : ''}>Send the link again</button>`}</div>
     ${errLine()}
     ${section('username', 'Change username', `

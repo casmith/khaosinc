@@ -4,6 +4,11 @@ import {
 } from './data.js';
 import { roll, chance, pick, shuffle } from './rng.js';
 
+// Bump whenever a change alters how turns resolve (rules, tuning, AI, random draws): the server
+// replays finished solo games to check them, and a game recorded under another version can't be
+// replayed. tests/replay.test.mjs fails until this is bumped after such a change.
+export const ENGINE_VERSION = 1;
+
 // Every balance knob in one place.
 export const TUNING = {
   size: 8,
@@ -65,12 +70,16 @@ const START_SPOTS = [idx(1, 1), idx(6, 1), idx(1, 6), idx(6, 6), idx(0, 3), idx(
 const HEART = [idx(3, 3), idx(4, 3), idx(3, 4), idx(4, 4)];
 
 // ---------- setup ----------
-export function newGame({ seed = Date.now() | 0, scenario = 'wealth', timeLimit = 52, difficulty = 1, humans = 1, playerCount = 6, names = [], faces = [], ai = null } = {}) {
+// record: keep an order log (game.orderLog) so the game can be replayed from game.setup.
+export function newGame({ seed = Date.now() | 0, scenario = 'wealth', timeLimit = 52, difficulty = 1, humans = 1, playerCount = 6, names = [], faces = [], ai = null, record = false } = {}) {
   const game = {
     version: 1, rng: seed | 0, seed, turn: 1, scenario, timeLimit, difficulty,
     over: false, winner: null, players: [], districts: [], crews: [], nextCrewId: 1,
     events: [], combats: [],
+    engine: ENGINE_VERSION,
+    setup: { seed, scenario, timeLimit, difficulty, humans, playerCount, names: [...names], faces: [...faces], ai: ai ? [...ai] : null },
   };
+  if (record) game.orderLog = [];
   const spots = shuffle(game, START_SPOTS).slice(0, playerCount);
 
   for (let i = 0; i < TUNING.size * TUNING.size; i++) {
@@ -113,8 +122,29 @@ export function newGame({ seed = Date.now() | 0, scenario = 'wealth', timeLimit 
   }
   if (scenario === 'decapitate') {/* prime runners flagged at spawn */}
   updateVisibility(game);
+  trackPeaks(game);
   logRanks(game);
   return game;
+}
+
+// Replay log: every decision that feeds a turn, in the order it was made. Entries are
+// { t, p, o } (applyOrders payload) or { t, p, ai: 1 } (planAI). See replay.js.
+export function logAction(game, entry) {
+  if (game.orderLog) game.orderLog.push({ t: game.turn, ...entry });
+}
+
+// Career counters per player (pl.stats), kept for profiles and achievements. Older saves lack
+// the newer keys, so they start at zero on first use.
+const bump = (pl, k, n = 1) => { pl.stats[k] = (pl.stats[k] || 0) + n; };
+const peak = (pl, k, v) => { if (v > (pl.stats[k] || 0)) pl.stats[k] = v; };
+function trackPeaks(game) {
+  for (const pl of game.players) {
+    if (!pl.alive) continue;
+    const owned = game.districts.filter((d) => d.owner === pl.id);
+    peak(pl, 'peakDistricts', owned.length);
+    peak(pl, 'peakCash', pl.cash);
+    peak(pl, 'peakSupport', owned.reduce((s, d) => s + districtSupport(game, d.id), 0));
+  }
 }
 
 export function spawnCrew(game, owner, type, district, force) {
@@ -306,6 +336,7 @@ const alive = (game, c) => c.force > 0 && game.crews.includes(c);
 export function resolveTurn(game) {
   game.events = [];
   game.combats = [];
+  game.blame = {}; // this turn's last rival to take a district or crew from each player
   const crews = game.crews.slice();
   for (const c of crews) c.hiding = false;
   const byPhase = (phase) => crews.filter((c) => alive(game, c) && c.order && ORDERS[c.order.kind].phase === phase);
@@ -337,6 +368,7 @@ export function resolveTurn(game) {
     const lostLt = game.scenario === 'decapitate' && !game.crews.some((c) => c.owner === pl.id && c.type === 'prime-runners');
     if ((!hasCrew && !hasLand) || lostLt) eliminate(game, pl);
   }
+  delete game.blame;
 
   // --- Advance clock & upkeep for next turn ---
   game.turn += 1;
@@ -351,7 +383,9 @@ export function resolveTurn(game) {
     addCash(game, pl.id, inc.tax + inc.venues);
     addCash(game, pl.id, -inc.upkeep);
     if (game.scenario === 'heart') pl.points += HEART.filter((h) => game.districts[h].owner === pl.id).length;
+    if (HEART.every((h) => game.districts[h].owner === pl.id)) bump(pl, 'heartWeeks');
   }
+  trackPeaks(game);
   updateVisibility(game);
   checkVictory(game);
   logRanks(game);
@@ -360,6 +394,9 @@ export function resolveTurn(game) {
 
 function eliminate(game, pl) {
   pl.alive = false;
+  pl.outTurn = game.turn;
+  const by = game.blame?.[pl.id];
+  if (by !== undefined && by !== pl.id && game.players[by].alive) { pl.outBy = by; bump(game.players[by], 'eliminated'); }
   game.crews = game.crews.filter((c) => c.owner !== pl.id);
   for (const d of game.districts) if (d.owner === pl.id) loseDistrict(game, d);
   ev(game, null, `${pl.name} has been wiped off the map.`, null, 'big');
@@ -448,6 +485,8 @@ function isDisciplinedUnarmed(game, c) {
 function runCombat(game, attackers) {
   const pending = new Map(); // simultaneous: damage applied after all strikes and patrols
   const hurt = (c, dmg) => pending.set(c, (pending.get(c) || 0) + dmg);
+  const dealt = new Map(); // crew -> { owner: damage } from rival crews, to credit kills
+  const credit = (c, from, dmg) => { if (dmg > 0 && from.owner !== c.owner) { const m = dealt.get(c) || {}; m[from.owner] = (m[from.owner] || 0) + dmg; dealt.set(c, m); } };
   const record = (d) => { let r = game.combats.find((x) => x.d === d); if (!r) game.combats.push(r = { d, hits: [] }); return r; };
   for (const a of attackers) {
     const t = game.crews.find((c) => c.id === a.order.target);
@@ -459,12 +498,14 @@ function runCombat(game, attackers) {
     }
     const dmg = strike(game, a, t);
     hurt(t, dmg);
+    credit(t, a, dmg);
     game.players[a.owner].stats.damage += dmg;
     rec.hits.push({ from: a.id, to: t.id, dmg });
     const freeHit = isDisciplinedUnarmed(game, a) && !isDisciplinedUnarmed(game, t);
     if (!t.hiding && !freeHit) {
       const back = strike(game, t, a, true);
       hurt(a, back);
+      credit(a, t, back);
       rec.hits.push({ from: t.id, to: a.id, dmg: back, retaliation: true });
     }
   }
@@ -484,12 +525,15 @@ function runCombat(game, attackers) {
     }
   }
   for (const [c, dmg] of pending) c.force -= Math.min(TUNING.maxForce, dmg);
-  killDead(game);
+  killDead(game, dealt);
 }
 
-function killDead(game) {
+function killDead(game, dealt) {
   for (const c of game.crews.filter((c) => c.force <= 0)) {
     game.players[c.owner].stats.casualties++;
+    // The kill goes to whoever dealt it the most damage this turn (ties: lowest seat).
+    const by = Object.entries(dealt.get(c) || {}).sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+    if (by) { bump(game.players[+by[0]], 'kills'); if (game.blame) game.blame[c.owner] = +by[0]; }
     ev(game, c.owner, `${crewLabel(c)} were wiped out in ${districtName(c.district)}.`, c.district, 'bad');
   }
   game.crews = game.crews.filter((c) => c.force > 0);
@@ -552,10 +596,11 @@ function runHustle(game, hustlers) {
     if (d.cops > 0) d.cops++;
     if (d.heat > districtTolerance(game, d.id)) {
       d.raids.push(game.turn);
+      for (const p of Object.keys(gains)) bump(game.players[+p], 'raided');
       for (const p of Object.keys(gains)) ev(game, +p, `Raid in ${districtName(d.id)}! Heat ${d.heat} beat tolerance ${districtTolerance(game, d.id)}. No take.`, d.id, 'bad');
       if (d.raids.length >= TUNING.raidsToLose) {
         const prev = d.owner;
-        if (prev !== null) { loseDistrict(game, d); ev(game, prev, `Too many raids: you lost ${districtName(d.id)}.`, d.id, 'bad'); }
+        if (prev !== null) { loseDistrict(game, d); bump(game.players[prev], 'districtsLost'); ev(game, prev, `Too many raids: you lost ${districtName(d.id)}.`, d.id, 'bad'); }
         d.cops = TUNING.copsMinTurns + roll(game, TUNING.copsMaxTurns - TUNING.copsMinTurns + 1) - 1;
         d.raids = [];
         ev(game, null, `Patrol drones lock down ${districtName(d.id)}.`, d.id, 'big');
@@ -599,8 +644,11 @@ function runClaims(game, claimers) {
     const win = leaders[roll(game, leaders.length) - 1];
     if (top > 0 && win.p !== d.owner) {
       const prev = d.owner;
+      bump(game.players[win.p], 'claims');
       if (prev !== null) {
         loseDistrict(game, d);
+        bump(game.players[prev], 'districtsLost');
+        if (game.blame) game.blame[prev] = win.p;
         game.players[win.p].stats.takeovers++;
         ev(game, prev, `${game.players[win.p].name} took ${districtName(d.id)} from you!`, d.id, 'bad');
       }
@@ -630,6 +678,7 @@ function runHires(game, pl) {
       ev(game, pl.id, `${def.name} had nowhere to report in ${districtName(h.district)}.`); continue;
     }
     addCash(game, pl.id, -def.cost);
+    bump(pl, 'hired');
     spawnCrew(game, pl.id, def.id, h.district, TUNING.hireForceMin + roll(game, TUNING.hireForceMax - TUNING.hireForceMin + 1) - 1);
     ev(game, pl.id, `${def.name} joined you in ${districtName(h.district)}.`, h.district, 'good');
     hired.push(h.slot);

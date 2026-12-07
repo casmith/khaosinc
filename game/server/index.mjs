@@ -3,7 +3,7 @@
 // Env: PORT (8731), HOST (0.0.0.0), DATA_DIR (./data), MUSIC_DIR (./music), BASE_PATH (''), TRUST_PROXY (0),
 //      PUBLIC_URL (for emailed links), SMTP_HOST / SMTP_PORT / SMTP_SECURE / SMTP_USER / SMTP_PASS / MAIL_FROM
 import { createServer } from 'node:http';
-import { createReadStream, statSync, existsSync, realpathSync } from 'node:fs';
+import { createReadStream, statSync, existsSync, realpathSync, readFileSync } from 'node:fs';
 import { join, resolve, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openStore } from './store.mjs';
@@ -11,6 +11,8 @@ import { Rooms, HttpError, sha256, send } from './rooms.mjs';
 import { Accounts } from './accounts.mjs';
 import { createMailer } from './mail.mjs';
 import { Saves } from './saves.mjs';
+import { Results } from './results.mjs';
+import { buildProfile } from './profile.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const PORT = +(process.env.PORT || 8731);
@@ -20,6 +22,8 @@ const MUSIC_DIR = resolve(process.env.MUSIC_DIR || join(ROOT, 'music'));
 const BASE_PATH = (process.env.BASE_PATH || '').replace(/\/+$/, '');
 const TRUST_PROXY = /^(1|true|yes)$/i.test(process.env.TRUST_PROXY || '');
 const MAX_BODY = 512 * 1024;
+// Saved games carry their order log (about 1 KB a week, more with big crew rosters).
+const MAX_SAVE_BODY = 2 * 1024 * 1024;
 
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 const store = openStore(DATA_DIR);
@@ -32,6 +36,9 @@ if (mailer.mode === 'log') log('email not set up (SMTP_HOST and MAIL_FROM): acco
 const accounts = new Accounts(store, rooms, log, { mailer, publicUrl: PUBLIC_URL });
 const saves = new Saves(store);
 accounts.saves = saves;   // account deletion removes them
+const results = new Results(store, log, { accountOf: accounts.accountIdOf });
+rooms.results = results;
+results.drain();          // replays left waiting by a restart
 setInterval(() => { accounts.pruneTokens(); saves.prune(); }, 86400e3).unref();
 
 const MIME = {
@@ -66,12 +73,12 @@ function json(res, status, data) {
   res.end(body);
 }
 
-function readBody(req) {
+function readBody(req, max = MAX_BODY) {
   return new Promise((ok, fail) => {
     let size = 0; const chunks = [];
     req.on('data', (c) => {
       size += c.length;
-      if (size > MAX_BODY) { fail(new HttpError(413, 'Request too large')); req.destroy(); return; }
+      if (size > max) { fail(new HttpError(413, 'Request too large')); req.destroy(); return; }
       chunks.push(c);
     });
     req.on('end', () => {
@@ -115,6 +122,12 @@ function serveFile(req, res, file) {
   createReadStream(file).pipe(res);
 }
 
+function serveProfilePage(req, res, base) {
+  const html = readFileSync(join(ROOT, 'index.html'), 'utf8').replace('<head>', `<head>\n  <base href="${base}">`);
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'Referrer-Policy': 'no-referrer', 'Content-Length': Buffer.byteLength(html) });
+  res.end(req.method === 'HEAD' ? undefined : html);
+}
+
 // Only these trees are public; server code, data and tests are not.
 function staticPath(pathname) {
   let rel;
@@ -140,7 +153,7 @@ async function api(req, res, url) {
   const method = req.method;
   // Generous per-IP cap (several players may share one home IP); finer limits per action below.
   if (method !== 'GET' && !allow(`post:${ip}`, 1200, 300)) throw new HttpError(429, 'Slow down');
-  const body = method === 'POST' || method === 'PUT' ? await readBody(req) : {};
+  const body = method === 'POST' || method === 'PUT' ? await readBody(req, path.startsWith('/saves/') ? MAX_SAVE_BODY : MAX_BODY) : {};
 
   // Lobby
   if (method === 'GET' && path === '/games') return json(res, 200, { games: rooms.openGames() });
@@ -157,6 +170,20 @@ async function api(req, res, url) {
   }
   if (path.startsWith('/account')) return account(req, res, path, method, body, ip);
   if (path === '/saves' || path.startsWith('/saves/')) return savesApi(req, res, path, method, body);
+  let m0;
+  if (method === 'GET' && (m0 = /^\/profile\/([^/]{1,40})$/.exec(path))) {
+    if (!allow(`profile:${ip}`, 120, 60)) throw new HttpError(429, 'Slow down');
+    let name; try { name = decodeURIComponent(m0[1]); } catch { throw new HttpError(400, 'Bad username'); }
+    const acct = store.s.accountByUsername.get(name);
+    if (!acct) throw new HttpError(404, 'No player with that name');
+    const offset = Math.max(0, Math.min(10000, parseInt(url.searchParams.get('offset'), 10) || 0));
+    const usernameOf = (id) => store.s.accountById.get(id)?.username ?? null;
+    return json(res, 200, buildProfile(acct, results.forAccount(acct.id), usernameOf, { offset }));
+  }
+  if (method === 'GET' && (m0 = /^\/results\/solo\/([A-Za-z0-9_-]{8,32})$/.exec(path))) {
+    const a = accounts.requireAccount(playerKeyHash(req));
+    return json(res, 200, results.soloStatus(a.id, m0[1]));
+  }
   let m;
   if (method === 'GET' && (m = /^\/code\/([A-Za-z0-9-]{4,16})$/.exec(path))) {
     const room = rooms.byCode(m[1]);
@@ -301,7 +328,11 @@ function savesApi(req, res, path, method, body) {
   // The burst covers moving a whole browser's saves (up to the 100-save limit) in one go.
   if (method !== 'GET' && !allow(`saves:${a.id}`, 240, 150)) throw new HttpError(429, 'Slow down');
   if (method === 'GET') return json(res, 200, saves.get(owner, m[1]));
-  if (method === 'PUT') return json(res, 200, saves.put(owner, m[1], body));
+  if (method === 'PUT') {
+    const out = saves.put(owner, m[1], body);
+    results.submitSolo(a.id, m[1], body.state);   // finished games go to the profile once replayed
+    return json(res, 200, out);
+  }
   if (method === 'DELETE') return json(res, 200, saves.remove(owner, m[1]));
   throw new HttpError(404, 'Unknown endpoint');
 }
@@ -318,6 +349,8 @@ const server = createServer(async (req, res) => {
     if (url.pathname === '/healthz') return json(res, 200, { ok: true });
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
     if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'Method not allowed' });
+    // Profile pages are the app's own page, with a <base> so its relative links still reach the root.
+    if (/^\/u\/[^/]+\/?$/.test(url.pathname)) return serveProfilePage(req, res, url.pathname.endsWith('/') ? '../../' : '../');
     const file = staticPath(url.pathname);
     if (!file) return json(res, 404, { error: 'Not found' });
     return serveFile(req, res, file);

@@ -23,6 +23,12 @@ browser's other saves into the account, and each card can be moved in or kept on
 only later. The server
 adds multiplayer and stores those games in `data/khaos.db` (older installs: `blacktide.db` is renamed on first start). Back that file up to keep your saves.
 
+Every account has a public profile at `/u/<username>`: games, wins and win rate by difficulty and
+scenario, career totals, and recent games with standings and a chart of places week by week.
+Multiplayer results are recorded by the server. A finished solo game counts once the server replays
+it from its setup and recorded orders and gets the same ending, so solo records can't be edited.
+Hotseat games, and games started before profiles existed, don't count.
+
 Settings come from environment variables: `PORT` (8731), `HOST` (0.0.0.0), `DATA_DIR` (./data),
 `MUSIC_DIR` (./music), `BASE_PATH` (serve under a sub-path, e.g. `/khaos`), `TRUST_PROXY`
 (set to 1 behind a reverse proxy or Cloudflare Tunnel so rate limits see real client IPs).
@@ -179,7 +185,7 @@ src/engine/rng.js    seeded RNG stored in the save, so saves replay deterministi
 src/engine/ai.js     rival bosses
 src/engine/view.js   per-player redacted views, orders as data (shared by client and server)
 src/ui/              DOM UI (main.js, net.js multiplayer client, saves.js save slots, sync.js server copies, account.js, art.js, music.js, style.css)
-server/              Node server: static files, REST + SSE API (index.mjs), rooms.mjs, store.mjs, accounts.mjs, saves.mjs, mail.mjs (SMTP)
+server/              Node server: static files, REST + SSE API (index.mjs), rooms.mjs, store.mjs, accounts.mjs, saves.mjs, results.mjs + replay-worker.mjs (profile results), profile.mjs, mail.mjs (SMTP)
 tools/               make-portraits.mjs (+ portrait.mjs, poses.mjs, pixel.mjs, portrait-specs.mjs), make-playlist.mjs
 tests/               engine, net, saves, sync, accounts, mail and reset (email flows) tests; fake-smtp.mjs; sim.mjs (AI-vs-AI simulation)
 deploy/k8s/          Kubernetes manifest

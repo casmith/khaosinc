@@ -1,7 +1,7 @@
 import './migrate.js';
 import { helpHtml } from './help.js';
 import { researchHtml, bindResearch } from './research.js';
-import { VENUES, CREW_BY_ID, GEAR_BY_ID, SCENARIOS, TIME_LIMITS, STAT_LABELS, STATS, BOSS_COLORS, BOSS_FACES, AI_FACES } from '../engine/data.js';
+import { VENUES, CREW_BY_ID, GEAR_BY_ID, SCENARIOS, TIME_LIMITS, LENGTH_LABELS, DIFF_LABELS, STAT_LABELS, STATS, BOSS_COLORS, BOSS_FACES, AI_FACES } from '../engine/data.js';
 import {
   newGame, resolveTurn, ORDERS, availableOrders, setOrder, studyOptions, buyOptions, neighbors, districtName,
   crewsIn, canSee, effective, combatRating, districtSupport, districtTolerance, venueDef, techCap, projectedIncome,
@@ -120,7 +120,7 @@ function renderSetup() {
   app.querySelector('#start').onclick = () => {
     startMusic();
     const humans = bosses.slice(0, setup.humans);
-    local = newGame({ ...setup, names: humans.map((b, i) => bossName(i)), faces: humans.map((b) => b.face), seed: (Math.random() * 2 ** 31) | 0 });
+    local = newGame({ ...setup, names: humans.map((b, i) => bossName(i)), faces: humans.map((b) => b.face), seed: (Math.random() * 2 ** 31) | 0, record: true });
     ui = { sel: local.players[0].home, me: 0, modal: null, expanded: {}, tab: 'sector' };
     showLocal(0);
     render();
@@ -158,7 +158,9 @@ function seatUser(id) {
   if (!st || st.type !== 'human') return null;
   return st.username || (st.claimed ? 'guest' : null);
 }
-const userTag = (u) => (u ? ` <span class="uname">(${esc(u)})</span>` : '');
+// Usernames link to public profiles (in a new tab, so a live game isn't left behind).
+const userTag = (u) => (!u ? '' : u === 'guest' ? ' <span class="uname">(guest)</span>'
+  : ` <span class="uname">(<a class="uname" href="u/${encodeURIComponent(u)}" target="_blank" rel="noopener">${esc(u)}</a>)</span>`);
 const bossLabel = (p) => esc(p.name) + userTag(seatUser(p.id));
 const bossText = (p) => { const u = seatUser(p.id); return u ? `${p.name} (${u})` : p.name; };
 
@@ -172,7 +174,8 @@ function saveLocal() {
     toast(e?.name === 'QuotaExceededError' ? "Couldn't save: this browser's storage is full. Delete some old saved games." : "Couldn't save the game.", 'bad');
     return false;
   }
-  if (account.signedIn && entry.acct === account.id) pushSave(entry.id);
+  const pushed = account.signedIn && entry.acct === account.id ? pushSave(entry.id) : null;
+  if (local.over) noteSoloRecord(entry, pushed);
   return true;
 }
 
@@ -181,6 +184,38 @@ async function pushSave(id) {
   if (r === 'conflict') toast(`This game is further along on another browser (${saveWeek(saves.entry(id)).toLowerCase()}). Open it from Saved games to carry on from there.`, 'bad');
   else if (r === 'deleted') { saves.setFlags(id, { acct: null, synced: false, localOnly: true }); toast('This game was deleted from your account on another browser. It is now saved only on this browser.', 'bad'); }
   else if (r === 'limit') toast('Your account is full (100 saved games), so this one is saved only on this browser.', 'bad');
+  return r;
+}
+
+// ---------------- finished games on the profile ----------------
+// A line on the final report saying whether the game went on the player's profile. Solo games
+// count once the server has replayed them, which takes a moment after the upload.
+let recordNote = '';
+function setRecordNote(text) {
+  recordNote = text;
+  const el = document.querySelector('.recordnote');
+  if (el) el.textContent = text;
+}
+async function noteSoloRecord(entry, pushed) {
+  if (local.setup?.humans > 1) return setRecordNote("Hotseat games don't count toward profiles.");
+  if (!local.orderLog) return setRecordNote('This game was started before games were recorded for profiles.');
+  if (!account.signedIn) return setRecordNote('Sign in and move this game into your account to put it on your profile.');
+  if (!pushed || entry.localOnly) return setRecordNote("This game is kept on this browser only, so it isn't on your profile.");
+  setRecordNote('Checking the game for your profile…');
+  if ((await pushed) !== 'ok') return setRecordNote("Couldn't upload the game yet; it goes on your profile once it reaches your account.");
+  for (let i = 0; i < 12; i++) {
+    let r;
+    try { r = await api('GET', `results/solo/${encodeURIComponent(entry.id)}`); } catch { break; }
+    if (r.status === 'recorded') return setRecordNote('Added to your profile.');
+    if (r.status === 'duplicate') return setRecordNote('This game is already on your profile.');
+    if (r.status === 'rejected') return setRecordNote(r.message || "This game couldn't be checked, so it isn't on your profile.");
+    await new Promise((ok) => setTimeout(ok, 1500));
+  }
+  setRecordNote('Still checking; it will appear on your profile shortly.');
+}
+function multiRecordNote() {
+  if (net?.meta?.settings?.imported) return "Imported games don't count toward profiles.";
+  return seatUser(ui.me) ? 'Added to your profile.' : "Played as a guest, so this game isn't on a profile.";
 }
 
 // A game whose newest copy is on the server is downloaded first.
@@ -968,7 +1003,8 @@ function renderEndgame() {
   return h`<p><b>${game.winner !== null ? bossLabel(game.players[game.winner]) + ' wins.' : 'Nobody wins.'}</b></p>
     <table style="width:100%;font-size:12px;margin-bottom:12px"><tr class="dim"><td>Boss</td><td>Score</td><td>Earned</td><td>Spent</td><td>Damage</td><td>Losses</td><td>Takeovers</td></tr>
     ${ranked.map((p) => `<tr><td style="color:${p.color}">${bossFace(p, 22)} ${bossLabel(p)}</td><td>${score(game, p.id)}</td><td>${p.stats.earned}</td><td>${p.stats.spent}</td><td>${p.stats.damage}</td><td>${p.stats.casualties}</td><td>${p.stats.takeovers}</td></tr>`).join('')}
-    </table>`;
+    </table>
+    <p class="dim recordnote">${esc(net ? multiRecordNote() : recordNote)}</p>`;
 }
 
 
@@ -1032,8 +1068,6 @@ refreshAccount().then(() => {
 // Multiplayer
 // =====================================================================
 const TIMER_LABELS = { 0: 'No timer', 30: '30 s', 60: '1 min', 120: '2 min', 180: '3 min', 300: '5 min' };
-const LENGTH_LABELS = { 26: '6 months', 52: '1 year', 104: '2 years', 208: '4 years' };
-const DIFF_LABELS = ['Pushover', 'Hustler', 'Kingpin', 'Psychopath'];
 
 function toast(msg, kind = '') {
   const t = document.createElement('div');
@@ -1056,6 +1090,8 @@ function bindCopy(root) {
 
 function boot() {
   const q = new URLSearchParams(location.search);
+  const prof = /\/u\/([^/]+)\/?$/.exec(location.pathname);
+  if (prof) { screen = 'profile'; return import('./profile.js').then((m) => m.openProfile(app, decodeURIComponent(prof[1]))); }
   const clean = () => history.replaceState(null, '', location.pathname);
   if (q.get('game') && q.get('token')) {
     const id = q.get('game');
