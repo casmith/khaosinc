@@ -7,7 +7,7 @@ import { roll, chance, pick, shuffle } from './rng.js';
 // Bump whenever a change alters how turns resolve (rules, tuning, AI, random draws): the server
 // replays finished solo games to check them, and a game recorded under another version can't be
 // replayed. tests/replay.test.mjs fails until this is bumped after such a change.
-export const ENGINE_VERSION = 1;
+export const ENGINE_VERSION = 2;
 
 // Every balance knob in one place.
 export const TUNING = {
@@ -22,11 +22,14 @@ export const TUNING = {
   payoffCost: 3,
   payoffAmount: 3,
   tipoffAmount: 3,
-  raidsToLose: 3,
-  raidWindow: 5,
+  raidsToLose: 3,     // the third raid within the window loses the district and brings patrols
+  raidWindow: 5,      // raids count if they happened this turn or in the 5 before it (6 turns)
+  tolMin: 1,          // base tolerance + payoffs/tip-offs is clamped to this range, as in the original
+  tolMax: 40,
+  aiTipoffCash: 50,   // AI bosses only tip off a rival district while they have more cash than this
   copsMinTurns: 3,
   copsMaxTurns: 5,
-  copPower: 16,
+  copPower: 25,       // patrol damage pool is copPower - armor, hits on 5+
   noLabTechCap: 5,
   studyScale: 0.5,
   collegeTechCap: 8,
@@ -82,12 +85,10 @@ export function newGame({ seed = Date.now() | 0, scenario = 'wealth', timeLimit 
   if (record) game.orderLog = [];
   const spots = shuffle(game, START_SPOTS).slice(0, playerCount);
 
+  const tiers = districtTiers(game);
   for (let i = 0; i < TUNING.size * TUNING.size; i++) {
-    const [x, y] = coords(i);
-    const dc = Math.max(Math.abs(x - 3.5), Math.abs(y - 3.5)); // 0.5 (center) .. 3.5 (edge)
-    let tier = dc < 1 ? 4 : dc < 2 ? 3 : dc < 3 ? 2 : 1;
-    if (chance(game, 20)) tier = Math.max(1, Math.min(4, tier + (chance(game, 50) ? 1 : -1)));
-    const pool = VENUES.filter((v) => v.tiers.includes(tier));
+    const tier = tiers[i];
+    const pool = VENUES.filter((v) => v.tiers.includes(Math.min(4, tier)));
     const venues = shuffle(game, pool).slice(0, 3).map((v) => ({ type: v.id, resist: v.resist, owned: false }));
     game.districts.push({
       id: i, tier, tolerance: 15 - tier, tolAdj: 0,
@@ -125,6 +126,26 @@ export function newGame({ seed = Date.now() | 0, scenario = 'wealth', timeLimit 
   trackPeaks(game);
   logRanks(game);
   return game;
+}
+
+// District wealth, generated the way the original does it: 40 blobs of wealth dropped on a grid
+// four times finer than the map, each blob three nested squares (2×2, 4×4, 6×6) adding 1 per layer,
+// cells capped at 4. A district's tier is the average of its 4×4 cells, rounded half up, plus 1
+// (1..5, the original's LO..UP; class = tier + 2 is the original's income code 3..7).
+function districtTiers(game) {
+  const n = TUNING.size * 4, grid = Array.from({ length: n }, () => new Array(n).fill(0));
+  for (let b = 0; b < 40; b++) {
+    const cx = roll(game, n) - 1, cy = roll(game, n) - 1;
+    for (let r = 1; r <= 3; r++) for (let x = cx - r; x < cx + r; x++) for (let y = cy - r; y < cy + r; y++) {
+      if (x >= 0 && x < n && y >= 0 && y < n) grid[x][y] = Math.min(4, grid[x][y] + 1);
+    }
+  }
+  return Array.from({ length: TUNING.size * TUNING.size }, (_, i) => {
+    const x0 = (i % TUNING.size) * 4, y0 = Math.floor(i / TUNING.size) * 4;
+    let sum = 0;
+    for (let x = x0; x < x0 + 4; x++) for (let y = y0; y < y0 + 4; y++) sum += grid[x][y];
+    return Math.floor((Math.floor(sum * 10 / 16) + 5) / 10) + 1;
+  });
 }
 
 // Replay log: every decision that feeds a turn, in the order it was made. Entries are
@@ -341,14 +362,22 @@ export function resolveTurn(game) {
   for (const c of crews) c.hiding = false;
   const byPhase = (phase) => crews.filter((c) => alive(game, c) && c.order && ORDERS[c.order.kind].phase === phase);
 
+  // Tolerance lags a turn, as in the original: this turn's raids are judged on the tolerance shown
+  // when orders were given. The drift back toward normal, payoffs and tip-offs count from next turn.
+  const tolerance = game.districts.map((d) => districtTolerance(game, d.id));
+  for (const d of game.districts) { if (d.tolAdj > 0) d.tolAdj--; else if (d.tolAdj < 0) d.tolAdj++; }
+
   // --- Instant phase ---
   for (const c of byPhase('instant')) if (c.order) runInstant(game, c);
+  for (const d of game.districts) d.tolAdj = Math.max(TUNING.tolMin - d.tolerance, Math.min(TUNING.tolMax - d.tolerance, d.tolAdj));
+  // --- Chaos --- As in the original, hustle dice are rolled before the fighting, at pre-fight force,
+  // and a third raid's patrols attack this same turn; the take is paid after transactions to crews still standing.
+  const hustle = rollHustle(game, byPhase('chaos'), tolerance);
   // --- Combat phase ---
   runCombat(game, byPhase('combat'));
   // --- Transactions ---
   for (const c of byPhase('transaction')) if (alive(game, c) && c.order) runTransaction(game, c);
-  // --- Chaos ---
-  runHustle(game, byPhase('chaos'));
+  payHustle(game, hustle);
   // --- Movement ---
   for (const c of byPhase('movement')) if (alive(game, c) && c.order) runMovement(game, c);
   // --- Control ---
@@ -373,9 +402,8 @@ export function resolveTurn(game) {
   // --- Advance clock & upkeep for next turn ---
   game.turn += 1;
   for (const d of game.districts) {
-    if (d.tolAdj > 0) d.tolAdj--; else if (d.tolAdj < 0) d.tolAdj++;
     if (d.cops > 0) { d.cops--; if (d.cops === 0) ev(game, null, `Patrols withdraw from ${districtName(d.id)}.`, d.id); }
-    d.raids = d.raids.filter((t) => game.turn - t < TUNING.raidWindow);
+    d.raids = d.raids.filter((t) => t >= game.turn - TUNING.raidWindow);
   }
   for (const pl of game.players) {
     if (!pl.alive) continue;
@@ -579,36 +607,57 @@ function runTransaction(game, c) {
   }
 }
 
-function runHustle(game, hustlers) {
-  const byD = {};
+// Hustle and raids, as in the original. Every hustling crew rolls class + hustle + force dice; a
+// raid hits when the district's total from all bosses beats its tolerance (strictly), checked every
+// turn for every district, so venues that push tolerance below zero bring raids on their own.
+// Raids only cancel the take, until the third within the window: then the district goes neutral,
+// its venues are lost and patrols move in. Raids while that window is still open extend the patrols.
+function rollHustle(game, hustlers, tolerance) {
+  const byD = {}, paid = [];
   for (const c of hustlers) (byD[c.district] ||= []).push(c);
-  for (const d of game.districts) d.heat = 0;
-  for (const [di, list] of Object.entries(byD)) {
-    const d = game.districts[di];
-    const gains = {};
-    for (const c of list) {
-      const s = effective(game, c);
-      const pts = successes(game, Math.max(0, districtClass(d) + s.hustle + c.force), 5);
-      d.heat += pts;
-      const cash = d.owner === c.owner ? pts : Math.floor(pts / 2);
-      gains[c.owner] = (gains[c.owner] || 0) + cash;
-    }
-    if (d.cops > 0) d.cops++;
-    if (d.heat > districtTolerance(game, d.id)) {
-      d.raids.push(game.turn);
-      for (const p of Object.keys(gains)) bump(game.players[+p], 'raided');
-      for (const p of Object.keys(gains)) ev(game, +p, `Raid in ${districtName(d.id)}! Heat ${d.heat} beat tolerance ${districtTolerance(game, d.id)}. No take.`, d.id, 'bad');
-      if (d.raids.length >= TUNING.raidsToLose) {
-        const prev = d.owner;
-        if (prev !== null) { loseDistrict(game, d); bump(game.players[prev], 'districtsLost'); ev(game, prev, `Too many raids: you lost ${districtName(d.id)}.`, d.id, 'bad'); }
-        d.cops = TUNING.copsMinTurns + roll(game, TUNING.copsMaxTurns - TUNING.copsMinTurns + 1) - 1;
-        d.raids = [];
-        ev(game, null, `Patrol drones lock down ${districtName(d.id)}.`, d.id, 'big');
-      }
-    } else {
-      for (const [p, cash] of Object.entries(gains)) addCash(game, +p, cash);
-    }
+  for (const d of game.districts) {
+    d.heat = 0;
+    d.raids = d.raids.filter((t) => t >= game.turn - TUNING.raidWindow);
+    const rolls = (byD[d.id] || []).map((c) => [c, hustleRoll(game, c.owner, Math.max(0, districtClass(d) + effective(game, c).hustle + c.force))]);
+    const take = {};
+    for (const [c, pts] of rolls) take[c.owner] = (take[c.owner] || 0) + pts;
+    for (const [p, pts] of Object.entries(take)) d.heat += heatOf(game, +p, d, pts);
+    if (d.heat <= tolerance[d.id]) { paid.push([d, rolls]); continue; }
+    const present = [...new Set(crewsIn(game, d.id).map((c) => c.owner))];
+    for (const p of Object.keys(take)) bump(game.players[+p], 'raided');
+    for (const p of present) ev(game, p, `Raid in ${districtName(d.id)}! Heat ${d.heat} beat tolerance ${tolerance[d.id]}. No take.`, d.id, 'bad');
+    if (d.raids.length < TUNING.raidsToLose - 1) { d.raids.push(game.turn); continue; }
+    const prev = d.owner;
+    if (prev !== null) { loseDistrict(game, d); bump(game.players[prev], 'districtsLost'); ev(game, prev, `Too many raids: you lost ${districtName(d.id)}.`, d.id, 'bad'); }
+    d.raids = Array(TUNING.raidsToLose - 1).fill(game.turn);
+    d.cops += TUNING.copsMinTurns + roll(game, TUNING.copsMaxTurns - TUNING.copsMinTurns + 1) - 1;
+    ev(game, null, `Patrol drones lock down ${districtName(d.id)}.`, d.id, 'big');
   }
+  return paid;
+}
+
+// Each boss's take in a district is the successes of its hustlers still alive, halved (rounded
+// down) where it doesn't own the district.
+function payHustle(game, paid) {
+  for (const [d, rolls] of paid) {
+    const take = {};
+    for (const [c, pts] of rolls) if (alive(game, c)) take[c.owner] = (take[c.owner] || 0) + pts;
+    for (const [p, pts] of Object.entries(take)) addCash(game, +p, d.owner === +p ? pts : Math.floor(pts / 2));
+  }
+}
+
+// AI difficulty changes the hustle roll as in the original: Pushover bosses roll a fifth fewer
+// dice, Kingpin and Psychopath bosses hit on 4+ instead of 5+.
+function hustleRoll(game, p, n) {
+  if (game.players[p].human) return successes(game, n, 5);
+  if (game.difficulty === 0) return successes(game, n - Math.floor(n / 5), 5);
+  return successes(game, n, game.difficulty >= 2 ? 4 : 5);
+}
+
+// On Kingpin and Psychopath, only three quarters of an AI boss's take counts as heat in its own districts.
+export function heatOf(game, p, d, pts) {
+  if (!game.players[p].human && game.difficulty >= 2 && d.owner === p) return pts - Math.floor(pts / 4);
+  return pts;
 }
 
 function runMovement(game, c) {

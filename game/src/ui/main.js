@@ -468,7 +468,7 @@ function renderDistrict() {
       <div><small>Tier</small>${d.tier}</div>
       <div><small>Tolerance</small>${districtTolerance(game, d.id)}${d.tolAdj ? ` <span class="dim">(${signed(d.tolAdj)})</span>` : ''}</div>
       <div><small>Support</small>${owner ? districtSupport(game, d.id) : '–'}</div>
-      <div><small>Raids (5t)</small>${d.raids.length}${d.cops ? ` <span class="warn">· patrol ${d.cops}t</span>` : ''}</div>
+      <div><small>Raids (${TUNING.raidWindow + 1}t)</small>${d.raids.length}${d.cops ? ` <span class="warn">· patrol ${d.cops}t</span>` : ''}</div>
     </div>
   </div>
   <div class="panel vcol">
