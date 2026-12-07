@@ -258,3 +258,19 @@ test('signing out drops server-only entries; deleting the account removes its se
   await c.register(user);   // the name is free again; the new account has no saves
   assert.deepEqual((await c.api('GET', 'saves')).saves, []);
 });
+
+test('server: a finished game uploaded with its save goes on the profile once replayed', async () => {
+  const a = new Browser();
+  await a.register(uniq('rec'));
+  await assert.rejects(new Browser().api('GET', 'results/solo/finished01'), (x) => x.status === 401);
+  // played the way the browser plays: recorded, with the human's orders sent in each week
+  const g = newGame({ scenario: 'wealth', timeLimit: 26, humans: 1, names: ['Vex'], faces: ['fixer'], seed: 31, record: true });
+  while (!g.over) { for (const p of g.players) planAI(g, p.id); resolveTurn(g); }
+  g.saveId = 'finished01';
+  assert.deepEqual(await a.api('GET', 'results/solo/finished01'), { status: 'none' });
+  a.saves.save(g, { acct: a.acct });
+  assert.equal(await a.sync.push('finished01', a.acct), 'ok');
+  let st;
+  for (let i = 0; i < 40 && (st = await a.api('GET', 'results/solo/finished01')).status === 'pending'; i++) await new Promise((r) => setTimeout(r, 100));
+  assert.equal(st.status, 'recorded');
+});

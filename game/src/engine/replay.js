@@ -8,15 +8,18 @@ import { planAI } from './ai.js';
 // Why a game can't be replayed, or null if it can.
 export function replayable(game) {
   if (!game || typeof game !== 'object') return 'no game';
-  if (game.engine !== ENGINE_VERSION) return 'recorded under another engine version';
   if (!game.setup || typeof game.setup !== 'object') return 'no setup';
   if (!Array.isArray(game.orderLog)) return 'no order log';
+  if (game.engine !== ENGINE_VERSION) return 'recorded under another engine version';
   return null;
 }
 
 // Replays every turn up to (not including) `toTurn`. Throws if the log doesn't fit (entries for
 // a turn other than the one being played, or not enough turns).
+export const MAX_REPLAY_TURNS = 1000;
 export function replay(setup, log, toTurn) {
+  if (!Number.isInteger(toTurn) || toTurn < 1 || toTurn > MAX_REPLAY_TURNS) throw new Error('bad turn count');
+  if (!Array.isArray(log)) throw new Error('no order log');
   const g = newGame({ ...setup, record: true });
   let i = 0;
   while (g.turn < toTurn && !g.over) {

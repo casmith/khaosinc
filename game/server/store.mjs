@@ -108,6 +108,43 @@ export function openStore(dataDir) {
       deleted_at INTEGER,
       PRIMARY KEY (owner_hash, id)
     );
+    -- Finished games, one row per account per game, for profiles (and later achievements).
+    -- game_ref: 'mp:<game id>' or 'solo:<hash of the game's setup>'.
+    CREATE TABLE IF NOT EXISTS results (
+      id INTEGER PRIMARY KEY,
+      account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      game_ref TEXT NOT NULL,
+      mode TEXT NOT NULL,              -- solo | multi
+      scenario TEXT NOT NULL,
+      time_limit INTEGER NOT NULL,
+      difficulty INTEGER NOT NULL,
+      players INTEGER NOT NULL,
+      humans INTEGER NOT NULL,
+      seat INTEGER NOT NULL,
+      boss_name TEXT NOT NULL,
+      face TEXT,
+      won INTEGER NOT NULL,
+      rank INTEGER NOT NULL,
+      weeks INTEGER NOT NULL,
+      score INTEGER,
+      tally TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      finished_at INTEGER NOT NULL,
+      UNIQUE (account_id, game_ref)
+    );
+    CREATE INDEX IF NOT EXISTS results_account ON results(account_id, finished_at);
+    CREATE INDEX IF NOT EXISTS results_game ON results(game_ref);
+    -- Finished solo games waiting for (or done with) a server replay. state is cleared once checked.
+    CREATE TABLE IF NOT EXISTS result_jobs (
+      account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      save_id TEXT NOT NULL,
+      state TEXT,
+      status TEXT NOT NULL,            -- pending | recorded | rejected | duplicate
+      reason TEXT,
+      created_at INTEGER NOT NULL,
+      done_at INTEGER,
+      PRIMARY KEY (account_id, save_id)
+    );
     CREATE TABLE IF NOT EXISTS auth_tokens (
       token_hash TEXT PRIMARY KEY,
       account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -183,6 +220,17 @@ export function openStore(dataDir) {
     setVerified: q('UPDATE accounts SET email_verified = 1 WHERE id = ?'),
 
     // saves
+    insertResult: q(`INSERT INTO results (account_id, game_ref, mode, scenario, time_limit, difficulty, players, humans, seat, boss_name, face,
+                       won, rank, weeks, score, tally, summary, finished_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     ON CONFLICT(account_id, game_ref) DO NOTHING`),
+    hasResult: q('SELECT 1 FROM results WHERE account_id = ? AND game_ref = ?'),
+    deleteGameResults: q('DELETE FROM results WHERE game_ref = ?'),
+    accountResults: q('SELECT * FROM results WHERE account_id = ? ORDER BY finished_at DESC, id DESC'),
+    insertJob: q(`INSERT INTO result_jobs (account_id, save_id, state, status, reason, created_at, done_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+                  ON CONFLICT(account_id, save_id) DO NOTHING`),
+    getJob: q('SELECT status, reason FROM result_jobs WHERE account_id = ? AND save_id = ?'),
+    nextJob: q(`SELECT account_id, save_id, state FROM result_jobs WHERE status = 'pending' ORDER BY created_at LIMIT 1`),
+    finishJob: q('UPDATE result_jobs SET status = ?, reason = ?, state = NULL, done_at = ? WHERE account_id = ? AND save_id = ?'),
     listSaves: q('SELECT id, summary, turn, updated_at, deleted_at FROM saves WHERE owner_hash = ? ORDER BY updated_at DESC'),
     getSave: q('SELECT * FROM saves WHERE owner_hash = ? AND id = ?'),
     upsertSave: q(`INSERT INTO saves (owner_hash, id, summary, state, turn, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, NULL)

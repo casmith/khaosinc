@@ -66,6 +66,7 @@ export class Accounts {
     this.rooms = rooms;
     this.log = log;
     this.seen = new Map();   // key hash -> last time devices.last_seen was written
+    this.accountIdOf = (owner) => (owner.startsWith('acct:') ? this.s.accountByOwner.get(owner)?.id ?? null : null);
     rooms.usernameOf = (owner) => (owner.startsWith('acct:') ? this.s.accountByOwner.get(owner)?.username ?? null : null);
     // Compared against when the login name is unknown, so both cases take the same time.
     this.dummy = hashPassword(randomBytes(16).toString('hex'));

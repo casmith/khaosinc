@@ -128,6 +128,26 @@ account will have hundreds of rows at most.
 - **Renaming** needs nothing: summaries store `account_id`, and the username is looked up when the
   page is shown.
 
+### As built (phase 2)
+
+- **Solo:** every save upload of a finished game calls `Results.submitSolo`. Obvious refusals are
+  decided at once and stored with a reason: no order log, hotseat, a non-standard setup, or a game
+  from another engine version. Otherwise the game waits in `result_jobs`, which keeps a copy of the
+  state, so deleting the save straight after doesn't lose it. A worker thread
+  (`server/replay-worker.mjs`) replays the jobs one at a time, with a 30-second limit and at most
+  1000 weeks.
+- **One result per game:** solo `game_ref` is a hash of the setup, seed included, so exported and
+  imported copies of one game never count twice for an account.
+- **Status for the end-of-game note:** `GET /api/results/solo/:saveId` returns
+  `none | pending | recorded | rejected | duplicate`, and a message when rejected.
+- **Multiplayer:** `Room.resolve` calls `recordRoom` after every turn. Rollback calls `redoRoom`,
+  which deletes the game's rows and records again from the rolled-back state. Rooms imported from a
+  file are marked `settings.imported` and never count.
+- **Mode:** `multi` for any server room, `solo` for replayed saves.
+- **Places:** the living are ranked by score. An eliminated boss ranks below everyone who outlasted
+  them; bosses out in the same week share a place. The winner is always 1st and nobody else is.
+- **Account deletion:** `results` and `result_jobs` reference `accounts` with `ON DELETE CASCADE`.
+
 ## 4. The profile page
 
 **URL:** `/u/<username>`, plus `GET /api/profile/<username>` for the data.

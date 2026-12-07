@@ -11,6 +11,7 @@ import { Rooms, HttpError, sha256, send } from './rooms.mjs';
 import { Accounts } from './accounts.mjs';
 import { createMailer } from './mail.mjs';
 import { Saves } from './saves.mjs';
+import { Results } from './results.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const PORT = +(process.env.PORT || 8731);
@@ -34,6 +35,9 @@ if (mailer.mode === 'log') log('email not set up (SMTP_HOST and MAIL_FROM): acco
 const accounts = new Accounts(store, rooms, log, { mailer, publicUrl: PUBLIC_URL });
 const saves = new Saves(store);
 accounts.saves = saves;   // account deletion removes them
+const results = new Results(store, log, { accountOf: accounts.accountIdOf });
+rooms.results = results;
+results.drain();          // replays left waiting by a restart
 setInterval(() => { accounts.pruneTokens(); saves.prune(); }, 86400e3).unref();
 
 const MIME = {
@@ -159,6 +163,11 @@ async function api(req, res, url) {
   }
   if (path.startsWith('/account')) return account(req, res, path, method, body, ip);
   if (path === '/saves' || path.startsWith('/saves/')) return savesApi(req, res, path, method, body);
+  let m0;
+  if (method === 'GET' && (m0 = /^\/results\/solo\/([A-Za-z0-9_-]{8,32})$/.exec(path))) {
+    const a = accounts.requireAccount(playerKeyHash(req));
+    return json(res, 200, results.soloStatus(a.id, m0[1]));
+  }
   let m;
   if (method === 'GET' && (m = /^\/code\/([A-Za-z0-9-]{4,16})$/.exec(path))) {
     const room = rooms.byCode(m[1]);
@@ -303,7 +312,11 @@ function savesApi(req, res, path, method, body) {
   // The burst covers moving a whole browser's saves (up to the 100-save limit) in one go.
   if (method !== 'GET' && !allow(`saves:${a.id}`, 240, 150)) throw new HttpError(429, 'Slow down');
   if (method === 'GET') return json(res, 200, saves.get(owner, m[1]));
-  if (method === 'PUT') return json(res, 200, saves.put(owner, m[1], body));
+  if (method === 'PUT') {
+    const out = saves.put(owner, m[1], body);
+    results.submitSolo(a.id, m[1], body.state);   // finished games go to the profile once replayed
+    return json(res, 200, out);
+  }
   if (method === 'DELETE') return json(res, 200, saves.remove(owner, m[1]));
   throw new HttpError(404, 'Unknown endpoint');
 }

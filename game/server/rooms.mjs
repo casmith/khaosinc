@@ -39,6 +39,7 @@ export class Rooms {
     this.log = log;
     this.rooms = new Map();
     this.usernameOf = () => null;   // owner hash -> username; set by the accounts module
+    this.results = null;            // profile results (results.mjs), set by the server
   }
 
   newCode() {
@@ -113,7 +114,8 @@ export class Rooms {
     const now = Date.now();
     const t = token();
     const pw = opts.password ? String(opts.password).slice(0, 100) : '';
-    const settings = { ...file.settings, turnTimer: TURN_TIMERS.includes(+opts.turnTimer) ? +opts.turnTimer : (file.settings?.turnTimer ?? 0) };
+    // imported: the state came from a file, so its results never reach profiles.
+    const settings = { ...file.settings, imported: true, turnTimer: TURN_TIMERS.includes(+opts.turnTimer) ? +opts.turnTimer : (file.settings?.turnTimer ?? 0) };
     this.store.tx(() => {
       this.store.s.insertGame.run(id, cleanName(file.name, 'Imported game').slice(0, 40), this.newCode(), JSON.stringify(settings),
         g.over ? 'over' : 'paused', seat, pw ? hashPassword(pw) : null, now, now);
@@ -408,6 +410,7 @@ class Room {
     this.drafts.clear();
     this.store.s.clearDrafts.run(this.id);
     this.saveState(true);
+    try { this.rooms.results?.recordRoom(this); } catch (e) { this.rooms.log(`game ${this.id}: recording results failed: ${e.message}`); }
     if (g.over) { this.setStatus('over'); this.rooms.log(`game ${this.id} over`); }
     else this.startTimer();
     this.rooms.log(`game ${this.id} turn ${g.turn - 1} resolved (${reason})`);
@@ -449,6 +452,7 @@ class Room {
     this.drafts.clear();
     this.store.s.clearDrafts.run(this.id);
     this.saveState(false);
+    try { this.rooms.results?.redoRoom(this); } catch (e) { this.rooms.log(`game ${this.id}: re-recording results failed: ${e.message}`); }
     if (this.status === 'over') this.setStatus('playing');
     if (this.status === 'playing') this.startTimer();
     this.rooms.log(`game ${this.id} rolled back to turn ${turn}`);
