@@ -25,8 +25,16 @@ Settings come from environment variables: `PORT` (8731), `HOST` (0.0.0.0), `DATA
 
 ## Multiplayer
 
-Click **Multiplayer** on the title screen and enter a name. Your browser gets a private identity
+Click **Multiplayer** on the title screen and enter a boss name. Your browser gets a private identity
 key (stored in localStorage), so you can come back to your games later without a password.
+
+**Accounts are optional.** **Sign in** (top right of the title screen) creates an account with a
+username, email and password; the multiplayer games on that browser move into it, and signing in on
+another browser brings them there too. In multiplayer, bosses show as `Boss name (username)`, or
+`(guest)` for players without an account. From the account panel you can rename (the old name is
+free for anyone straight away; 3 renames a day), change your password (signs out your other
+browsers), see and sign out browsers, sign out, or delete the account. Deleting it closes lobbies you
+host and hands your bosses in running games to the AI.
 
 - **Open games**: games waiting for players. 🔒 means a password is required. Or type a join
   code (`TIDE-XXXX`), or open an invite link (`?join=CODE`).

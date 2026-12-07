@@ -14,6 +14,14 @@ export function playerKey() {
   return k;
 }
 
+// Signing out (or deleting the account) gives the browser a fresh anonymous identity: the old key
+// was the account's, and its seat tokens are revoked on the server anyway.
+export function rotateKey() {
+  localStorage.removeItem(KEY);
+  localStorage.removeItem(SEATS);
+  return playerKey();
+}
+
 export const playerName = () => localStorage.getItem(NAME) || '';
 export const setPlayerName = (n) => localStorage.setItem(NAME, String(n).slice(0, 20));
 export const playerFace = () => localStorage.getItem('khaos-face') || '';

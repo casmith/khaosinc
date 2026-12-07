@@ -13,6 +13,7 @@ import { api, Session, playerName, setPlayerName, playerFace, setPlayerFace, sea
 import { cityMap, gearIcon, venueIcon, venueMark, VENUE_MARKS, skyline, sfx, toggleSound, soundOn, DRONE_ICON } from './art.js';
 import { watchFights, demoFight } from './battle.js';
 import { createSaves, exportFile } from './saves.js';
+import { account, refreshAccount, accountChip, openAccount } from './account.js';
 import { music, start as startMusic, next as nextTrack, prev as prevTrack, setEnabled as setMusic, setVolume, trackLabel } from './music.js';
 
 // Crew portraits are 120×120 pixel art from tools/crew-portraits/make-crew-portraits.mjs; 60 and 120 keep them crisp.
@@ -70,6 +71,7 @@ function renderSetup() {
   const saved = saves.list();
   app.innerHTML = h`
   <div class="setup">
+    <div class="acctslot">${accountChip()}</div>
     <div class="hero">${skyline()}<img class="logo-img" src="src/ui/logo.png" width="384" height="96" alt="Khaos, Inc."></div>
     <div class="tagline">2071. The sea took the lower city and the law went with it. Six bosses want what's left.</div>
     <h3>Scenario</h3>
@@ -125,7 +127,29 @@ function renderSetup() {
   app.querySelector('#continue')?.addEventListener('click', () => continueSave(saved[0].id));
   app.querySelector('#saves')?.addEventListener('click', () => renderSaves());
   app.querySelector('#howto').onclick = () => { ui.modal = 'help'; renderModal(); };
+  bindAccountChip();
 }
+
+// ---------------- account ----------------
+function bindAccountChip() {
+  app.querySelector('#acctchip')?.addEventListener('click', () => openAccount({
+    toast,
+    clearLocalSaves: () => { for (const sv of saves.list()) saves.remove(sv.id); },
+    // Re-draw whatever screen shows the account (title, lobby, saved games).
+    onChange: () => { if (screen === 'setup') renderSetup(); else if (screen === 'lobby') { render(); refreshLobby(); } else if (screen === 'saves') renderSaves(); },
+  }));
+}
+
+// Multiplayer seats show "Boss name (username)" so players can tell who is who; a claimed seat
+// without an account shows "(guest)". AI seats, and local games, show the boss name alone.
+function seatUser(id) {
+  const st = net?.meta?.seats?.[id];
+  if (!st || st.type !== 'human') return null;
+  return st.username || (st.claimed ? 'guest' : null);
+}
+const userTag = (u) => (u ? ` <span class="uname">(${esc(u)})</span>` : '');
+const bossLabel = (p) => esc(p.name) + userTag(seatUser(p.id));
+const bossText = (p) => { const u = seatUser(p.id); return u ? `${p.name} (${u})` : p.name; };
 
 // ---------------- saved games ----------------
 // Writes the local game to its slot. A full browser storage is reported, never swallowed.
@@ -261,7 +285,7 @@ function render() {
 
 function bossBar() {
   return game.players.map((p) => h`
-        <div class="boss ${p.id === ui.me ? 'me' : ''} ${p.alive ? '' : 'dead'}" style="color:${p.color}" title="Rank ${p.rank}${net ? seatTitle(p.id) : ''} · double-click for rankings over time">
+        <div class="boss ${p.id === ui.me ? 'me' : ''} ${p.alive ? '' : 'dead'}" style="color:${p.color}" title="${esc(bossText(p))} · rank ${p.rank}${net ? seatTitle(p.id) : ''} · double-click for rankings over time">
           ${bossFace(p, 56)}<span class="bname">${esc(p.name)}</span><span class="rank">#${p.rank}</span>${net ? seatLight(p.id) : ''}
         </div>`).join('');
 }
@@ -288,7 +312,7 @@ function venueRow(d) {
   return d.venues.slice().sort((a, b) => (b.type === 'hq') - (a.type === 'hq')).map((v) => {
     const def = venueDef(v), hq = v.type === 'hq', boss = hq && homeOf(d.id);
     const lit = hq || (v.owned && d.owner !== null);
-    const tip = hq ? `Safehouse${boss ? ` of ${esc(boss.name)}` : ''}` : `${esc(def.name)}${lit ? (d.owner === ui.me ? ' (yours)' : ' (working)') : ''}`;
+    const tip = hq ? `Safehouse${boss ? ` of ${esc(bossText(boss))}` : ''}` : `${esc(def.name)}${lit ? (d.owner === ui.me ? ' (yours)' : ' (working)') : ''}`;
     return `<span class="vico ${lit ? 'lit' : ''} ${hq ? 'flag' : ''}" ${boss ? `style="color:${boss.color}"` : ''} title="${tip}">${venueIcon(v.type)}</span>`;
   }).join('');
 }
@@ -341,7 +365,7 @@ function renderDistrict() {
   <div class="panel dhead">
     <div class="row" style="justify-content:space-between;margin-bottom:10px">
       <h2>District ${districtName(d.id)}</h2>
-      <span style="color:${owner ? owner.color : 'var(--dim)'}">${owner ? esc(owner.name) : 'Unclaimed'}</span>
+      <span style="color:${owner ? owner.color : 'var(--dim)'}">${owner ? bossLabel(owner) : 'Unclaimed'}</span>
     </div>
     <div class="kv">
       <div><small>Tier</small>${d.tier}</div>
@@ -441,7 +465,7 @@ function renderFoe(c) {
   const def = CREW_BY_ID[c.type];
   const p = game.players[c.owner];
   return h`<div class="crew foe"><div class="crewtop">${crewFace(c.type, 60)}<div class="crewmain">
-    <div class="head"><b>${esc(def.name)}</b><span style="color:${p.color}">${esc(p.name)}</span></div>
+    <div class="head"><b>${esc(def.name)}</b><span style="color:${p.color}">${bossLabel(p)}</span></div>
     <div class="force ${c.force < 6 ? 'hurt' : ''}">${Array.from({ length: 10 }, (_, i) => `<i class="${i < c.force ? 'on' : ''}"></i>`).join('')}</div>
     <div class="gear">${['weapon', 'armor', 'gadget'].map((slot) => `<span class="${c.gear[slot] ? 'has' : ''}">${c.gear[slot] ? esc(GEAR_BY_ID[c.gear[slot]].name) : '—'}</span>`).join('')}</div>
   </div></div></div>`;
@@ -785,7 +809,7 @@ function renderRankings() {
   // Everyone starts tied for #1, so the opening week doesn't count toward a boss's best.
   const best = (id) => Math.min(...(log.length > 1 ? log.slice(1) : log).map((e) => e.r[id]));
   const legend = game.players.slice().sort((a, b) => now[a.id] - now[b.id]).map((p) => `<button class="rboss ${p.id === focus ? 'on' : ''} ${p.alive ? '' : 'dead'}" data-rank-focus="${p.id}" style="color:${p.color}">
-      ${bossFace(p, 40)}<span><b>#${now[p.id]}</b> ${esc(p.name)}<br><span class="dim">best #${log.length ? best(p.id) : now[p.id]}${p.alive ? '' : ' · out'}</span></span></button>`).join('');
+      ${bossFace(p, 40)}<span><b>#${now[p.id]}</b> ${bossLabel(p)}<br><span class="dim">best #${log.length ? best(p.id) : now[p.id]}${p.alive ? '' : ' · out'}</span></span></button>`).join('');
   return h`<h2 style="margin-bottom:4px">Rankings</h2>
     <div class="dim" style="margin-bottom:10px">By ${esc(SCENARIOS[game.scenario].name.toLowerCase())} score, week by week. Ties share a rank.</div>
     <div class="rlegend">${legend}</div>
@@ -863,14 +887,16 @@ function renderFight(r) {
 
 function renderEndgame() {
   const ranked = game.players.slice().sort((a, b) => (b.alive - a.alive) || score(game, b.id) - score(game, a.id));
-  return h`<p><b>${game.winner !== null ? esc(game.players[game.winner].name) + ' wins.' : 'Nobody wins.'}</b></p>
+  return h`<p><b>${game.winner !== null ? bossLabel(game.players[game.winner]) + ' wins.' : 'Nobody wins.'}</b></p>
     <table style="width:100%;font-size:12px;margin-bottom:12px"><tr class="dim"><td>Boss</td><td>Score</td><td>Earned</td><td>Spent</td><td>Damage</td><td>Losses</td><td>Takeovers</td></tr>
-    ${ranked.map((p) => `<tr><td style="color:${p.color}">${bossFace(p, 22)} ${esc(p.name)}</td><td>${score(game, p.id)}</td><td>${p.stats.earned}</td><td>${p.stats.spent}</td><td>${p.stats.damage}</td><td>${p.stats.casualties}</td><td>${p.stats.takeovers}</td></tr>`).join('')}
+    ${ranked.map((p) => `<tr><td style="color:${p.color}">${bossFace(p, 22)} ${bossLabel(p)}</td><td>${score(game, p.id)}</td><td>${p.stats.earned}</td><td>${p.stats.spent}</td><td>${p.stats.damage}</td><td>${p.stats.casualties}</td><td>${p.stats.takeovers}</td></tr>`).join('')}
     </table>`;
 }
 
 
 boot();
+// The account chip appears once the server answers (it stays hidden when there is no server).
+refreshAccount().then(() => { if (screen === 'setup') renderSetup(); else if (screen === 'lobby') render(); });
 
 // =====================================================================
 // Multiplayer
@@ -954,8 +980,9 @@ function renderLobby() {
     <div class="hero short">${skyline()}<div class="logo">MULTIPLAYER</div></div>
     <div class="row" style="margin-bottom:14px">
       ${faceImg(lobbyFace(), 64)}
-      <label>Your name <input id="pname" maxlength="20" value="${esc(playerName())}" placeholder="Boss name"></label>
+      <label>Boss name <input id="pname" maxlength="20" value="${esc(playerName())}" placeholder="Boss name"></label>
       <span class="spacer"></span>
+      ${accountChip()}
       <button id="back">← Title</button>
     </div>
     <div class="facegrid small" style="margin-bottom:14px">${BOSS_FACES.map((f) => `<button class="face ${f === lobbyFace() ? 'on' : ''}" data-lface="${f}" title="Use this portrait">${faceImg(f, 40)}</button>`).join('')}</div>
@@ -993,6 +1020,7 @@ function renderLobby() {
   </div>`;
 
   app.querySelector('#back').onclick = () => { clearInterval(lobby.poll); screen = 'setup'; renderSetup(); };
+  bindAccountChip();
   app.querySelector('#pname').oninput = (e) => setPlayerName(e.target.value);
   app.querySelectorAll('[data-lface]').forEach((b) => (b.onclick = () => { setPlayerFace(b.dataset.lface); render(); }));
   app.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { lobby.tab = b.dataset.tab; lobby.error = ''; render(); }));
@@ -1042,7 +1070,7 @@ function listOpen() {
       const full = g.seatsTaken >= g.seatsTotal;
       const asking = lobby.askPw === g.id;
       return h`<tr>
-        <td>${g.locked ? '🔒 ' : ''}<b>${esc(g.name)}</b></td><td>${esc(g.host)}</td>
+        <td>${g.locked ? '🔒 ' : ''}<b>${esc(g.name)}</b></td><td>${esc(g.host)}${userTag(g.hostUsername || 'guest')}</td>
         <td class="dim">${settingsLine(g.settings)}</td><td>${g.seatsTaken}/${g.seatsTotal}</td>
         <td style="text-align:right;white-space:nowrap">${asking
           ? `<input type="password" data-pw placeholder="Password" style="width:110px"> <button class="small primary" data-join="${g.id}">Join</button>`
@@ -1155,6 +1183,7 @@ async function openNet(gameId, token) {
       if (reason === 'kicked') { forgetSeat(gameId); return openLobby('The host removed you from that game.'); }
       if (reason === 'deleted') { forgetSeat(gameId); return openLobby('That game was deleted by its host.'); }
       if (reason === 'disconnected') return openLobby('Lost connection to the game.');
+      if (reason === 'signed-out') { forgetSeat(gameId); return openLobby('This browser was signed out of your account.'); }
     },
     onReconnect: () => refreshNet(),
   });
@@ -1292,7 +1321,7 @@ function renderWaiting() {
     <div class="seats">${m.seats.map((st) => h`
       <div class="seat ${st.seat === ui.me ? 'me' : ''}">
         <span class="dot" style="background:${BOSS_COLORS[st.seat]}"></span>${st.face ? faceImg(st.face, 32) : st.type === 'ai' ? '<span class="noface">AI</span>' : '<span class="noface">?</span>'}
-        <b>${st.type === 'ai' ? esc(st.name) + ' <span class="dim">(AI)</span>' : st.claimed ? esc(st.name) : '<span class="dim">Open seat</span>'}</b>
+        <b>${st.type === 'ai' ? esc(st.name) + ' <span class="dim">(AI)</span>' : st.claimed ? esc(st.name) + userTag(st.username || 'guest') : '<span class="dim">Open seat</span>'}</b>
         ${st.seat === m.hostSeat ? '<span class="badge ven">host</span>' : ''}${st.seat === ui.me ? '<span class="badge mine">you</span>' : ''}
         ${st.type === 'human' && st.claimed ? `<span class="light ${st.online ? 'done' : 'off'}">${st.online ? 'online' : 'away'}</span>` : ''}
         <span class="spacer"></span>
@@ -1330,9 +1359,9 @@ function renderWaiting() {
 }
 
 function chatLine(msg) {
-  const who = (i) => net.meta.seats[i]?.name || `Seat ${i + 1}`;
-  const to = msg.to.length ? ` → ${msg.to.map((i) => esc(who(i))).join(', ')}` : '';
-  return h`<div class="chatline"><b style="color:${BOSS_COLORS[msg.from]}">${esc(who(msg.from))}</b><span class="dim">${to}${msg.turn ? ` · ${turnDate(msg.turn)}` : ''}</span><div>${esc(msg.text)}</div></div>`;
+  const who = (i) => esc(net.meta.seats[i]?.name || `Seat ${i + 1}`) + userTag(seatUser(i));
+  const to = msg.to.length ? ` → ${msg.to.map((i) => who(i)).join(', ')}` : '';
+  return h`<div class="chatline"><b style="color:${BOSS_COLORS[msg.from]}">${who(msg.from)}</b><span class="dim">${to}${msg.turn ? ` · ${turnDate(msg.turn)}` : ''}</span><div>${esc(msg.text)}</div></div>`;
 }
 
 // ---------------- paused ----------------
@@ -1392,7 +1421,7 @@ function comlinkModal() {
   const others = net.meta.seats.filter((st) => st.seat !== ui.me && st.type === 'human' && st.claimed);
   return h`<h2 style="margin-bottom:12px">Comlink</h2>
     <div class="chatlog">${net.chat.map(chatLine).join('') || '<div class="dim">No messages yet.</div>'}</div>
-    <div class="row" style="margin:8px 0">${others.length ? `<span class="dim">To:</span>${others.map((st) => `<label><input type="checkbox" data-to="${st.seat}"> ${esc(st.name)}</label>`).join('')}<span class="dim">(none checked = everyone)</span>` : '<span class="dim">No other human players.</span>'}</div>
+    <div class="row" style="margin:8px 0">${others.length ? `<span class="dim">To:</span>${others.map((st) => `<label><input type="checkbox" data-to="${st.seat}"> ${esc(st.name)}${userTag(seatUser(st.seat))}</label>`).join('')}<span class="dim">(none checked = everyone)</span>` : '<span class="dim">No other human players.</span>'}</div>
     <div class="row"><input id="chatin" maxlength="500" placeholder="Message…" style="flex:1"><button class="primary" id="chatsend">Send</button><button data-close>Close</button></div>`;
 }
 

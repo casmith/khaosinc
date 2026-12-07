@@ -11,6 +11,7 @@ const token = () => randomBytes(24).toString('base64url');
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const SEATS = 6;
 const TURN_TIMERS = [0, 30, 60, 120, 180, 300];
+const TOKENS_PER_SEAT = 20;   // one per browser the seat is open on; the oldest go first
 
 export class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -37,6 +38,7 @@ export class Rooms {
     this.store = store;
     this.log = log;
     this.rooms = new Map();
+    this.usernameOf = () => null;   // owner hash -> username; set by the accounts module
   }
 
   newCode() {
@@ -47,7 +49,7 @@ export class Rooms {
     }
   }
 
-  create(opts, keyHash) {
+  create(opts, keyHash, device = keyHash) {
     const scenario = SCENARIOS[opts.scenario] ? opts.scenario : 'wealth';
     const settings = {
       scenario,
@@ -69,6 +71,7 @@ export class Rooms {
           i === 0 ? cleanName(opts.playerName, 'Host') : human ? null : BOSS_NAMES[i],
           i === 0 ? sha256(t) : null, i === 0 ? keyHash : null, 0, i === 0 ? cleanFace(opts.face) : null);
       }
+      this.store.s.addSeatToken.run(sha256(t), id, 0, device, now);
     });
     this.log(`game ${id} created`);
     return { room: this.get(id), seat: 0, token: t };
@@ -99,7 +102,7 @@ export class Rooms {
   }
 
   // Recreate a game from an exported save. The importer takes `seat`; other human seats open up.
-  import(file, opts, keyHash) {
+  import(file, opts, keyHash, device = keyHash) {
     // 'blacktide-save' is the format name from before the rename; those exports still import.
     if (!['khaos-save', 'blacktide-save'].includes(file?.format) || !file.game?.players?.length) throw bad('Not a Khaos, Inc. save file');
     const g = file.game;
@@ -118,12 +121,50 @@ export class Rooms {
         const mine = s.seat === seat;
         this.store.s.upsertSeat.run(id, s.seat, s.type, s.name, mine ? sha256(t) : null, mine ? keyHash : null, s.type === 'human' && !mine ? 1 : 0, g.players[s.seat]?.face ?? null);
       }
+      this.store.s.addSeatToken.run(sha256(t), id, seat, device, now);
       const json = JSON.stringify(g);
       this.store.s.saveState.run(id, g.turn, json);
       this.store.s.pushHistory.run(id, g.turn, json);
     });
     this.log(`game ${id} imported`);
     return { room: this.get(id), seat, token: t };
+  }
+
+  // ---- accounts ----
+  // Signing in moves a browser's seats to the account: re-point the owner everywhere, in memory too.
+  repoint(from, to) {
+    if (from === to) return;
+    this.store.s.repointSeats.run(to, from);
+    for (const r of this.rooms.values()) for (const st of r.seats) if (st.key_hash === from) st.key_hash = to;
+  }
+
+  // A rename shows up straight away at every table the account sits at.
+  // A browser signed out: its seat tokens stop working everywhere, and its live streams close.
+  revokeDevices(devices) {
+    for (const d of devices) {
+      this.store.s.deleteSeatTokensForKey.run(d);
+      for (const r of this.rooms.values()) r.forgetDevice(d);
+    }
+  }
+
+  ownerChanged(owner) {
+    for (const r of this.rooms.values()) if (r.seats.some((st) => st.key_hash === owner)) r.broadcastMeta();
+  }
+
+  // Account deletion: release every seat the owner holds. A game with no other human owner left
+  // (nobody could open it any more) is deleted.
+  deleteOwner(owner) {
+    for (const { game_id: id } of this.store.s.gamesOfOwner.all(owner)) {
+      let room;
+      try { room = this.get(id); } catch { continue; }
+      const mine = room.seats.filter((st) => st.key_hash === owner);
+      const others = room.seats.filter((st) => st.type === 'human' && st.key_hash && st.key_hash !== owner);
+      if (!others.length || (room.status === 'lobby' && mine.some((st) => st.seat === room.hostSeat))) { this.remove(id); continue; }
+      for (const st of mine) room.release(st.seat);
+      if (mine.some((st) => st.seat === room.hostSeat)) room.setHost(others[0].seat);
+      room.broadcastMeta();
+      room.checkResolve();
+    }
   }
 
   remove(id) {
@@ -152,6 +193,12 @@ class Room {
     for (const d of this.store.s.getDrafts.all(row.id)) {
       if (this.game && d.turn === this.game.turn) this.drafts.set(d.seat, { orders: JSON.parse(d.orders), done: !!d.done });
     }
+    // seat -> Set of token hashes (insertion order = oldest first). A token from before the
+    // seat_tokens table existed is carried over from seats.token_hash.
+    // Each token remembers the browser key hash it was issued to (null for older ones).
+    this.tokens = new Map(this.seats.map((st) => [st.seat, new Map()]));
+    for (const t of this.store.s.getSeatTokens.all(row.id)) this.tokens.get(t.seat)?.set(t.token_hash, t.key_hash);
+    for (const st of this.seats) if (st.token_hash && !this.tokens.get(st.seat).size) this.addToken(st.seat, st.token_hash, null);
     this.listeners = new Set(); // { seat, res }
     this.timer = null;
     this.deadline = null;
@@ -171,12 +218,44 @@ class Room {
   }
 
   // ---- auth ----
+  addToken(seat, hash, device) {
+    const map = this.tokens.get(seat);
+    map.set(hash, device ?? null);
+    this.store.s.addSeatToken.run(hash, this.id, seat, device ?? null, Date.now());
+    while (map.size > TOKENS_PER_SEAT) { const old = map.keys().next().value; map.delete(old); this.store.s.deleteSeatToken.run(old); }
+  }
+  // In memory only; the caller deletes the rows (one statement for every game).
+  forgetDevice(device) {
+    for (const [seat, map] of this.tokens) for (const [hash, d] of map) if (d === device) {
+      map.delete(hash);
+      for (const l of [...this.listeners]) if (l.seat === seat && l.token === hash) { send(l.res, 'closed', { reason: 'signed-out' }); l.res.end(); this.listeners.delete(l); }
+    }
+  }
+  clearTokens(seat) {
+    this.tokens.get(seat)?.clear();
+    this.store.s.clearSeatTokens.run(this.id, seat);
+  }
   seatForToken(t) {
     if (!t) return null;
     const h = sha256(t);
-    const s = this.seats.find((x) => x.token_hash === h);
-    return s ? s.seat : null;
+    for (const [seat, map] of this.tokens) if (map.has(h)) return seat;
+    return null;
   }
+  setHost(seat) {
+    this.row.host_seat = seat;
+    this.store.s.setHost.run(seat, Date.now(), this.id);
+  }
+  // Frees a seat whose owner is gone: emptied in the lobby, handed to the AI for good in a game.
+  release(seat) {
+    const st = this.seats[seat];
+    this.closeSeat(seat, 'left');
+    this.clearTokens(seat);
+    Object.assign(st, { token_hash: null, key_hash: null });
+    if (this.status === 'lobby') Object.assign(st, { name: null, face: null });
+    else st.caretaker = true;
+    this.saveSeat(seat);
+  }
+  usernameFor(st) { return st.type === 'human' && st.key_hash ? this.rooms.usernameOf(st.key_hash) : null; }
   requireSeat(t) {
     const s = this.seatForToken(t);
     if (s === null) throw new HttpError(401, 'Not seated in this game');
@@ -193,7 +272,7 @@ class Room {
     const humans = this.seats.filter((s) => s.type === 'human');
     const out = {
       id: this.id, name: this.row.name, status: this.status, locked: !!this.row.password_hash,
-      host: this.seats[this.hostSeat]?.name || '?', settings: this.settings,
+      host: this.seats[this.hostSeat]?.name || '?', hostUsername: this.seats[this.hostSeat] ? this.usernameFor(this.seats[this.hostSeat]) : null, settings: this.settings,
       seatsTaken: humans.filter((s) => s.token_hash).length, seatsTotal: humans.length,
       turn: this.game?.turn ?? null, updatedAt: this.row.updated_at,
     };
@@ -206,12 +285,15 @@ class Room {
     return out;
   }
 
-  join({ password, playerName, face }, keyHash) {
+  // keyHash: the seat owner (account or browser); device: this browser's key hash.
+  join({ password, playerName, face }, keyHash, device = keyHash) {
     // Already seated (same browser identity)? Re-issue a token for that seat; no password needed.
     const mine = this.seats.find((s) => s.key_hash && s.key_hash === keyHash);
     if (mine) {
+      // A token for this browser; other browsers of the same account keep theirs.
       const t = token();
       mine.token_hash = sha256(t);
+      this.addToken(mine.seat, mine.token_hash, device);
       this.saveSeat(mine.seat);
       return { seat: mine.seat, token: t };
     }
@@ -228,6 +310,8 @@ class Room {
     const pickFace = want && !used.has(want) ? want : BOSS_FACES.find((f) => !used.has(f));
     Object.assign(seat, { name: keepName || cleanName(playerName, `Player ${seat.seat + 1}`), face: this.status !== 'lobby' && seat.face ? seat.face : pickFace,
       token_hash: sha256(t), key_hash: keyHash, caretaker: false });
+    this.clearTokens(seat.seat);
+    this.addToken(seat.seat, seat.token_hash, device);
     this.saveSeat(seat.seat);
     this.touch();
     this.broadcastMeta();
@@ -238,6 +322,7 @@ class Room {
     if (this.status !== 'lobby') throw forbid('Use Save & close or hand your seat to the AI instead');
     if (seat === this.hostSeat) { this.rooms.remove(this.id); return; }
     Object.assign(this.seats[seat], { name: null, face: null, token_hash: null, key_hash: null });
+    this.clearTokens(seat);
     this.saveSeat(seat);
     this.closeSeat(seat, 'left');
     this.broadcastMeta();
@@ -248,6 +333,7 @@ class Room {
     if (!Number.isInteger(seat) || seat < 0 || seat >= SEATS || seat === this.hostSeat) throw bad('Bad seat');
     if (!['human', 'ai'].includes(type)) throw bad('Bad seat type');
     const s = this.seats[seat];
+    this.clearTokens(seat);
     if (type === 'ai') { this.closeSeat(seat, 'kicked'); Object.assign(s, { type, name: BOSS_NAMES[seat], face: null, token_hash: null, key_hash: null }); }
     else Object.assign(s, { type, name: null, face: null, token_hash: null, key_hash: null });
     this.saveSeat(seat);
@@ -258,6 +344,7 @@ class Room {
     if (!Number.isInteger(seat) || seat === this.hostSeat || !this.seats[seat]) throw bad('Bad seat');
     const s = this.seats[seat];
     this.closeSeat(seat, 'kicked');
+    this.clearTokens(seat);
     s.token_hash = null; s.key_hash = null;
     if (this.status === 'lobby') { s.name = null; s.face = null; }
     else s.caretaker = true; // in-game seats go to the AI caretaker
@@ -396,7 +483,7 @@ class Room {
       settings: this.settings, locked: !!this.row.password_hash, turn: this.game?.turn ?? null,
       deadline: this.deadline, me: forSeat,
       seats: this.seats.map((s) => ({
-        seat: s.seat, type: s.type, name: s.name, face: s.face ?? null, claimed: !!s.token_hash, caretaker: s.caretaker,
+        seat: s.seat, type: s.type, name: s.name, username: this.usernameFor(s), face: s.face ?? null, claimed: !!s.token_hash, caretaker: s.caretaker,
         online: online.has(s.seat), done: !!this.drafts.get(s.seat)?.done,
         alive: this.game ? !!this.game.players[s.seat]?.alive : true,
       })),
@@ -445,8 +532,8 @@ class Room {
   clearTimer() { if (this.timer) clearTimeout(this.timer); this.timer = null; this.deadline = null; }
 
   // ---- SSE ----
-  addListener(seat, res) {
-    const l = { seat, res };
+  addListener(seat, res, token = null) {
+    const l = { seat, res, token };
     this.listeners.add(l);
     res.on('close', () => { this.listeners.delete(l); this.broadcastMeta(); });
     this.broadcastMeta();

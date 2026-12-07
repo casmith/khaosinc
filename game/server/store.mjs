@@ -65,6 +65,45 @@ export function openStore(dataDir) {
     );
     CREATE INDEX IF NOT EXISTS chat_game ON chat(game_id, id);
     CREATE INDEX IF NOT EXISTS seats_key ON seats(key_hash);
+    -- Every device's token for a seat (a signed-in player may have the same seat open on several
+    -- browsers). seats.token_hash stays as the "seat is claimed" marker.
+    CREATE TABLE IF NOT EXISTS seat_tokens (
+      token_hash TEXT PRIMARY KEY,
+      game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+      seat INTEGER NOT NULL,
+      key_hash TEXT,                   -- the browser it was issued to, so signing out revokes it
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS seat_tokens_seat ON seat_tokens(game_id, seat);
+    CREATE INDEX IF NOT EXISTS seat_tokens_key ON seat_tokens(key_hash);
+    -- Accounts. Seats and saves are keyed by an "owner hash": sha256(browser key) for anonymous
+    -- players, accounts.owner_hash (random, never sent to clients) for signed-in ones.
+    CREATE TABLE IF NOT EXISTS accounts (
+      id TEXT PRIMARY KEY,
+      username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      email_verified INTEGER NOT NULL DEFAULT 0,
+      password_hash TEXT NOT NULL,
+      owner_hash TEXT NOT NULL UNIQUE,
+      created_at INTEGER NOT NULL,
+      password_changed_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS devices (
+      key_hash TEXT PRIMARY KEY,
+      account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      label TEXT,
+      created_at INTEGER NOT NULL,
+      last_seen INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS devices_account ON devices(account_id);
+    CREATE TABLE IF NOT EXISTS auth_tokens (
+      token_hash TEXT PRIMARY KEY,
+      account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      purpose TEXT NOT NULL,           -- reset | verify
+      email TEXT,
+      expires_at INTEGER NOT NULL,
+      used_at INTEGER
+    );
   `);
   // Added after the first release: the portrait a human seat picked.
   if (!db.prepare('PRAGMA table_info(seats)').all().some((c) => c.name === 'face')) db.exec('ALTER TABLE seats ADD COLUMN face TEXT');
@@ -100,6 +139,34 @@ export function openStore(dataDir) {
     clearDrafts: q('DELETE FROM drafts WHERE game_id = ?'),
     addChat: q('INSERT INTO chat (game_id, from_seat, to_seats, text, turn, at) VALUES (?, ?, ?, ?, ?, ?)'),
     getChat: q('SELECT * FROM chat WHERE game_id = ? ORDER BY id DESC LIMIT 300'),
+
+    // seat tokens
+    addSeatToken: q('INSERT OR IGNORE INTO seat_tokens (token_hash, game_id, seat, key_hash, created_at) VALUES (?, ?, ?, ?, ?)'),
+    getSeatTokens: q('SELECT token_hash, seat, key_hash FROM seat_tokens WHERE game_id = ? ORDER BY created_at'),
+    deleteSeatTokensForKey: q('DELETE FROM seat_tokens WHERE key_hash = ?'),
+    deviceKeys: q('SELECT key_hash FROM devices WHERE account_id = ?'),
+    clearSeatTokens: q('DELETE FROM seat_tokens WHERE game_id = ? AND seat = ?'),
+    deleteSeatToken: q('DELETE FROM seat_tokens WHERE token_hash = ?'),
+    gamesOfOwner: q('SELECT DISTINCT game_id FROM seats WHERE key_hash = ?'),
+    repointSeats: q('UPDATE seats SET key_hash = ? WHERE key_hash = ?'),
+
+    // accounts
+    insertAccount: q(`INSERT INTO accounts (id, username, email, email_verified, password_hash, owner_hash, created_at, password_changed_at)
+                      VALUES (?, ?, ?, 0, ?, ?, ?, ?)`),
+    accountById: q('SELECT * FROM accounts WHERE id = ?'),
+    accountByUsername: q('SELECT * FROM accounts WHERE username = ?'),
+    accountByEmail: q('SELECT * FROM accounts WHERE email = ?'),
+    accountByOwner: q('SELECT id, username FROM accounts WHERE owner_hash = ?'),
+    accountForDevice: q('SELECT a.* FROM devices d JOIN accounts a ON a.id = d.account_id WHERE d.key_hash = ?'),
+    setUsername: q('UPDATE accounts SET username = ? WHERE id = ?'),
+    setPassword: q('UPDATE accounts SET password_hash = ?, password_changed_at = ? WHERE id = ?'),
+    deleteAccount: q('DELETE FROM accounts WHERE id = ?'),
+    upsertDevice: q(`INSERT INTO devices (key_hash, account_id, label, created_at, last_seen) VALUES (?, ?, ?, ?, ?)
+                     ON CONFLICT(key_hash) DO UPDATE SET account_id = excluded.account_id, label = excluded.label, last_seen = excluded.last_seen`),
+    touchDevice: q('UPDATE devices SET last_seen = ? WHERE key_hash = ?'),
+    listDevices: q('SELECT key_hash, label, created_at, last_seen FROM devices WHERE account_id = ? ORDER BY last_seen DESC'),
+    deleteDevice: q('DELETE FROM devices WHERE key_hash = ?'),
+    deleteOtherDevices: q('DELETE FROM devices WHERE account_id = ? AND key_hash != ?'),
   };
 
   return {

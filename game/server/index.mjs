@@ -7,6 +7,7 @@ import { join, resolve, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openStore } from './store.mjs';
 import { Rooms, HttpError, sha256, send } from './rooms.mjs';
+import { Accounts } from './accounts.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const PORT = +(process.env.PORT || 8731);
@@ -20,6 +21,7 @@ const MAX_BODY = 512 * 1024;
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 const store = openStore(DATA_DIR);
 const rooms = new Rooms(store, log);
+const accounts = new Accounts(store, rooms, log);
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -30,14 +32,15 @@ const MIME = {
 
 // ---------- rate limiting (token buckets, in memory) ----------
 const buckets = new Map();
-function allow(key, perMinute, burst = perMinute) {
+// `peek` checks without spending, for limits that only count successes.
+function allow(key, perMinute, burst = perMinute, peek = false) {
   const now = Date.now();
   let b = buckets.get(key);
   if (!b) { b = { tokens: burst, at: now }; buckets.set(key, b); }
   b.tokens = Math.min(burst, b.tokens + ((now - b.at) / 60000) * perMinute);
   b.at = now;
   if (b.tokens < 1) return false;
-  b.tokens -= 1;
+  if (!peek) b.tokens -= 1;
   return true;
 }
 setInterval(() => { const cut = Date.now() - 10 * 60000; for (const [k, b] of buckets) if (b.at < cut) buckets.delete(k); }, 60000).unref();
@@ -73,6 +76,8 @@ function playerKeyHash(req) {
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(k)) throw new HttpError(400, 'Missing player key');
   return sha256(k);
 }
+// Who owns seats for this request: the account if this browser is signed in, else the browser.
+const ownerOf = (req) => accounts.ownerOf(playerKeyHash(req));
 const seatToken = (req, url) => String(req.headers['x-seat-token'] || url.searchParams.get('token') || '');
 
 // ---------- static files (with Range support for audio seeking) ----------
@@ -127,17 +132,18 @@ async function api(req, res, url) {
 
   // Lobby
   if (method === 'GET' && path === '/games') return json(res, 200, { games: rooms.openGames() });
-  if (method === 'GET' && path === '/my-games') return json(res, 200, { games: rooms.myGames(playerKeyHash(req)) });
+  if (method === 'GET' && path === '/my-games') return json(res, 200, { games: rooms.myGames(ownerOf(req)) });
   if (method === 'POST' && path === '/games') {
     if (!allow(`create:${ip}`, 10, 5)) throw new HttpError(429, 'Too many new games');
-    const { room, seat, token } = rooms.create(body, playerKeyHash(req));
+    const { room, seat, token } = rooms.create(body, ownerOf(req), playerKeyHash(req));
     return json(res, 200, { gameId: room.id, code: room.row.code, seat, token });
   }
   if (method === 'POST' && path === '/import') {
     if (!allow(`create:${ip}`, 10, 5)) throw new HttpError(429, 'Too many new games');
-    const { room, seat, token } = rooms.import(body.file, body, playerKeyHash(req));
+    const { room, seat, token } = rooms.import(body.file, body, ownerOf(req), playerKeyHash(req));
     return json(res, 200, { gameId: room.id, code: room.row.code, seat, token });
   }
+  if (path.startsWith('/account')) return account(req, res, path, method, body, ip);
   let m;
   if (method === 'GET' && (m = /^\/code\/([A-Za-z0-9-]{4,16})$/.exec(path))) {
     const room = rooms.byCode(m[1]);
@@ -153,7 +159,7 @@ async function api(req, res, url) {
   if (method === 'GET' && action === '') return json(res, 200, { summary: room.summary() });
   if (method === 'POST' && action === '/join') {
     if (!allow(`join:${ip}:${room.id}`, 6, 6)) throw new HttpError(429, 'Too many attempts; wait a minute');
-    return json(res, 200, room.join(body, playerKeyHash(req)));
+    return json(res, 200, room.join(body, ownerOf(req), playerKeyHash(req)));
   }
   if (method === 'GET' && action === '/state') return json(res, 200, room.stateFor(room.requireSeat(tok)));
   if (method === 'GET' && action === '/events') {
@@ -163,7 +169,7 @@ async function api(req, res, url) {
       Connection: 'keep-alive', 'X-Accel-Buffering': 'no',
     });
     res.write('retry: 3000\n\n');
-    room.addListener(seat, res);
+    room.addListener(seat, res, sha256(tok));
     send(res, 'meta', room.meta(seat));
     return;
   }
@@ -202,6 +208,50 @@ async function api(req, res, url) {
       if (room.status === 'playing') throw new HttpError(403, 'Pause the game first');
       rooms.remove(room.id); return ok();
   }
+  throw new HttpError(404, 'Unknown endpoint');
+}
+
+// ---------- accounts ----------
+async function account(req, res, path, method, body, ip) {
+  const key = playerKeyHash(req);
+  const ua = String(req.headers['user-agent'] || '');
+  const ok = (extra = {}) => json(res, 200, { ok: true, ...extra });
+  const limit = (k, perMinute, burst, msg = 'Too many attempts; wait a little') => { if (!allow(k, perMinute, burst)) throw new HttpError(429, msg); };
+  let m;
+  if (method === 'GET' && path === '/account') return json(res, 200, accounts.me(key));
+  if (method === 'GET' && path === '/account/devices') return json(res, 200, { devices: accounts.devices(key) });
+  if (method !== 'POST') throw new HttpError(404, 'Unknown endpoint');
+  switch (path) {
+    case '/account/register':
+    { // Only accounts actually created count towards the 5 an hour per address.
+      if (!allow(`register:${ip}`, 5 / 60, 5, true)) throw new HttpError(429, 'Too many new accounts from here; try again later');
+      const out = await accounts.register(key, body, ua);
+      allow(`register:${ip}`, 5 / 60, 5);
+      return json(res, 200, out);
+    }
+    case '/account/login':
+      limit(`login:${ip}`, 10, 10);
+      limit(`login-name:${String(body.login ?? '').trim().toLowerCase()}`, 5, 5);
+      return json(res, 200, await accounts.login(key, body, ua));
+    case '/account/logout': accounts.logout(key); return ok();
+    case '/account/logout-others': accounts.logoutOthers(key); return ok();
+    case '/account/password':
+      limit(`pw:${ip}`, 10, 10);
+      await accounts.changePassword(key, body); return ok();
+    case '/account/username': {
+      limit(`pw:${ip}`, 10, 10);
+      const a = accounts.requireAccount(key);
+      // Only renames that go through count towards the 3 a day.
+      if (!allow(`rename:${a.id}`, 3 / 1440, 3, true)) throw new HttpError(429, 'You can rename at most 3 times a day');
+      const before = a.username, out = await accounts.rename(key, body);
+      if (out.username !== before) allow(`rename:${a.id}`, 3 / 1440, 3);
+      return json(res, 200, out);
+    }
+    case '/account/delete':
+      limit(`pw:${ip}`, 10, 10);
+      await accounts.deleteAccount(key, body); return ok();
+  }
+  if ((m = /^\/account\/devices\/([0-9a-f]{16})\/remove$/.exec(path))) { accounts.removeDevice(key, m[1]); return ok(); }
   throw new HttpError(404, 'Unknown endpoint');
 }
 

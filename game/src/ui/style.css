@@ -56,6 +56,25 @@ h3 { font-size: 13px; text-transform: uppercase; color: var(--dim); margin-botto
 label.button { display: inline-block; background: var(--panel2); border: 1px solid var(--line); padding: 6px 12px; cursor: pointer; }
 label.button:hover { border-color: var(--accent); }
 
+/* account */
+.setup { position: relative; }
+.acctslot { position: absolute; top: 12px; right: 12px; z-index: 2; }
+.acctchip { display: inline-flex; align-items: center; gap: 6px; }
+.acctdot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); }
+.uname { color: var(--dim); font-weight: 400; }
+.acctmodal { width: min(520px, 92vw); }
+.aform { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.aform p { margin: 0; font-size: 12px; }
+.afield { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--dim); }
+.afield input { width: 100%; }
+.check { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.asection { border: 1px solid var(--line); margin-top: 6px; }
+.asection .ahead { width: 100%; display: flex; justify-content: space-between; border: none; background: var(--panel2); text-align: left; }
+.asection.open .ahead { color: var(--accent); }
+.abody { padding: 10px 12px 12px; }
+.devlist { display: flex; flex-direction: column; gap: 6px; }
+.dev { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
+
 /* game layout */
 .game { display: grid; grid-template-columns: minmax(420px, 1fr) auto; grid-template-rows: auto 1fr; gap: 12px; padding: 12px; height: 100vh; }
 .topbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px; background: var(--panel); border: 1px solid var(--line); padding: 8px 14px; }
