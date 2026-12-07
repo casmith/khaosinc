@@ -10,6 +10,7 @@ import { openStore } from './store.mjs';
 import { Rooms, HttpError, sha256, send } from './rooms.mjs';
 import { Accounts } from './accounts.mjs';
 import { createMailer } from './mail.mjs';
+import { Saves } from './saves.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const PORT = +(process.env.PORT || 8731);
@@ -29,7 +30,9 @@ const mailer = createMailer(process.env, log);
 if (mailer.mode === 'smtp' && !process.env.PUBLIC_URL) log('warning: SMTP is set up but PUBLIC_URL is not; emailed links will point at', PUBLIC_URL);
 if (mailer.mode === 'log') log('no SMTP_HOST set: account emails (verification, password reset) are written to this log instead of sent');
 const accounts = new Accounts(store, rooms, log, { mailer, publicUrl: PUBLIC_URL });
-setInterval(() => accounts.pruneTokens(), 86400e3).unref();
+const saves = new Saves(store);
+accounts.saves = saves;   // account deletion removes them
+setInterval(() => { accounts.pruneTokens(); saves.prune(); }, 86400e3).unref();
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -137,7 +140,7 @@ async function api(req, res, url) {
   const method = req.method;
   // Generous per-IP cap (several players may share one home IP); finer limits per action below.
   if (method !== 'GET' && !allow(`post:${ip}`, 1200, 300)) throw new HttpError(429, 'Slow down');
-  const body = method === 'POST' ? await readBody(req) : {};
+  const body = method === 'POST' || method === 'PUT' ? await readBody(req) : {};
 
   // Lobby
   if (method === 'GET' && path === '/games') return json(res, 200, { games: rooms.openGames() });
@@ -153,6 +156,7 @@ async function api(req, res, url) {
     return json(res, 200, { gameId: room.id, code: room.row.code, seat, token });
   }
   if (path.startsWith('/account')) return account(req, res, path, method, body, ip);
+  if (path === '/saves' || path.startsWith('/saves/')) return savesApi(req, res, path, method, body);
   let m;
   if (method === 'GET' && (m = /^\/code\/([A-Za-z0-9-]{4,16})$/.exec(path))) {
     const room = rooms.byCode(m[1]);
@@ -286,6 +290,22 @@ async function account(req, res, path, method, body, ip) {
   throw new HttpError(404, 'Unknown endpoint');
 }
 
+// ---------- saved games (signed-in players only) ----------
+function savesApi(req, res, path, method, body) {
+  const key = playerKeyHash(req);
+  const a = accounts.requireAccount(key);
+  const owner = a.owner_hash;
+  if (method === 'GET' && path === '/saves') return json(res, 200, saves.list(owner));
+  const m = /^\/saves\/([^/]+)$/.exec(path);
+  if (!m) throw new HttpError(404, 'Unknown endpoint');
+  // The burst covers moving a whole browser's saves (up to the 100-save limit) in one go.
+  if (method !== 'GET' && !allow(`saves:${a.id}`, 240, 150)) throw new HttpError(429, 'Slow down');
+  if (method === 'GET') return json(res, 200, saves.get(owner, m[1]));
+  if (method === 'PUT') return json(res, 200, saves.put(owner, m[1], body));
+  if (method === 'DELETE') return json(res, 200, saves.remove(owner, m[1]));
+  throw new HttpError(404, 'Unknown endpoint');
+}
+
 // ---------- server ----------
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -302,7 +322,7 @@ const server = createServer(async (req, res) => {
     if (!file) return json(res, 404, { error: 'Not found' });
     return serveFile(req, res, file);
   } catch (e) {
-    if (e instanceof HttpError) return json(res, e.status, { error: e.message });
+    if (e instanceof HttpError) return json(res, e.status, { error: e.message, ...(e.extra || {}) });
     log('error', req.method, url.pathname, e);
     if (!res.headersSent) json(res, 500, { error: 'Server error' });
     else res.end();

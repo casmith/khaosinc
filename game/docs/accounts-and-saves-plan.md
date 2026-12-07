@@ -262,8 +262,11 @@ affects the player, so the server just stores what it's sent.
 | `PUT /api/saves/:id` `{summary, state, turn}` | Upsert. Returns **409 with the server summary** if the server has a higher `turn` or a tombstone. Limit: 100 live saves per owner. |
 | `DELETE /api/saves/:id` | Sets the tombstone and clears `state` |
 
-This works for anonymous browsers as well, which helps them too: clearing site data no longer loses
-games, as long as the key survives.
+**Signed-in players only** (changed while building it). Anonymous sync would add nothing, since the
+browser key lives in the same localStorage as the saves. It would also slip anonymous saves into an
+account at sign-in without asking. Each index entry records the account it belongs to (`acct`, the
+account id from `GET /api/account`), so only that account's saves sync. Saves made while signed out,
+or tagged with a different account, are only ever moved through the prompt below.
 
 **Sync rules** (`saves.js`):
 
@@ -287,9 +290,9 @@ localStorage. These come from three places:
 - slots created before server saves shipped;
 - slots created while offline.
 
-Anonymous saves that are already on the server move with the sign-in merge (§2). Browser-only
-saves need the client to upload them. Moving them is **always offered, never silent**, because the
-browser could be a shared computer whose saves belong to someone else.
+Every save that isn't in an account is browser-only, so the client has to upload it. Moving them is
+**always offered, never silent**, because the browser could be a shared computer whose saves belong
+to someone else.
 
 **When it's offered.** The browser is signed in and has at least one slot with `synced: false` and
 `localOnly` not set. That's checked:

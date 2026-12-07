@@ -90,7 +90,8 @@ export class Accounts {
   me(keyHash) {
     const a = this.accountFor(keyHash);
     const mail = this.mailer?.mode || 'off';
-    return a ? { signedIn: true, username: a.username, email: a.email, emailVerified: !!a.email_verified, mail } : { signedIn: false, mail };
+    // id is not secret: browsers tag saves with it so they only sync to the account that made them.
+    return a ? { signedIn: true, id: a.id, username: a.username, email: a.email, emailVerified: !!a.email_verified, mail } : { signedIn: false, mail };
   }
 
   // ---- email ----
@@ -303,6 +304,7 @@ export class Accounts {
     // Account row first: this browser and every other one is signed out at once. Releasing seats
     // can resolve a turn (which runs its own transaction), so it isn't wrapped in one here.
     this.s.deleteAccount.run(a.id);   // devices and auth tokens go with it
+    this.saves?.removeOwner(a.owner_hash);
     this.rooms.deleteOwner(a.owner_hash);
     this.log(`account ${a.id} deleted`);
     this.mail(a.email, 'Your Khaos, Inc. account was deleted',

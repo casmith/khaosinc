@@ -13,6 +13,7 @@ import { api, Session, playerName, setPlayerName, playerFace, setPlayerFace, sea
 import { cityMap, gearIcon, venueIcon, venueMark, VENUE_MARKS, skyline, sfx, toggleSound, soundOn, DRONE_ICON } from './art.js';
 import { watchFights, demoFight } from './battle.js';
 import { createSaves, exportFile } from './saves.js';
+import { createSync } from './sync.js';
 import { account, refreshAccount, accountChip, openAccount, openReset, verifyEmail } from './account.js';
 import { music, start as startMusic, next as nextTrack, prev as prevTrack, setEnabled as setMusic, setVolume, trackLabel } from './music.js';
 
@@ -26,6 +27,7 @@ const bossFace = (p, size = 28) => faceImg(faceOf(p), size);
 
 const app = document.getElementById('app');
 const saves = createSaves(localStorage);
+const sync = createSync(saves, api, localStorage);
 // `game` is always the current seat's *view*: local hotseat and multiplayer render the same way.
 let game = null;
 let local = null;   // full engine state in local/hotseat mode
@@ -134,8 +136,16 @@ function renderSetup() {
 const accountOpts = () => ({
   toast,
   clearLocalSaves: () => { for (const sv of saves.list()) saves.remove(sv.id); },
-  // Re-draw whatever screen shows the account (title, lobby, saved games).
-  onChange: () => { if (screen === 'setup') renderSetup(); else if (screen === 'lobby') { render(); refreshLobby(); } else if (screen === 'saves') renderSaves(); },
+  // Games that only exist on the server can't be opened once signed out; after a deletion every
+  // save left here becomes browser-only.
+  onSignedOut: ({ deleted }) => saves.dropRemote({ unlink: deleted }),
+  // Re-draw whatever screen shows the account (title, lobby, saved games), and offer to move this
+  // browser's saves into the account that just signed in.
+  onChange: () => {
+    if (screen === 'setup') renderSetup(); else if (screen === 'lobby') { render(); refreshLobby(); } else if (screen === 'saves') renderSaves(false);
+    // Just signed in: bring in the account's games, then offer to move this browser's.
+    if (account.signedIn) syncSaves().then(() => { if (screen === 'setup') renderSetup(); maybeOfferMoves(); });
+  },
 });
 function bindAccountChip() {
   app.querySelector('#acctchip')?.addEventListener('click', () => openAccount(accountOpts()));
@@ -154,15 +164,35 @@ const bossText = (p) => { const u = seatUser(p.id); return u ? `${p.name} (${u})
 
 // ---------------- saved games ----------------
 // Writes the local game to its slot. A full browser storage is reported, never swallowed.
+// A game started while signed in belongs to the account and is uploaded after every save.
 function saveLocal() {
-  try { saves.save(local); return true; } catch (e) {
+  let entry;
+  try { entry = saves.save(local, { acct: account.signedIn ? account.id : null }); } catch (e) {
     console.error(e);
     toast(e?.name === 'QuotaExceededError' ? "Couldn't save: this browser's storage is full. Delete some old saved games." : "Couldn't save the game.", 'bad');
     return false;
   }
+  if (account.signedIn && entry.acct === account.id) pushSave(entry.id);
+  return true;
 }
 
-function continueSave(id) {
+async function pushSave(id) {
+  const r = await sync.push(id, account.id);
+  if (r === 'conflict') toast(`This game is further along on another browser (${saveWeek(saves.entry(id)).toLowerCase()}). Open it from Saved games to carry on from there.`, 'bad');
+  else if (r === 'deleted') { saves.setFlags(id, { acct: null, synced: false, localOnly: true }); toast('This game was deleted from your account on another browser. It is now saved only on this browser.', 'bad'); }
+  else if (r === 'limit') toast('Your account is full (100 saved games), so this one is saved only on this browser.', 'bad');
+}
+
+// A game whose newest copy is on the server is downloaded first.
+async function ensureLocal(id) {
+  const e = saves.entry(id);
+  if (!e?.remote) return true;
+  if (!account.signedIn || e.acct !== account.id) { toast('Sign in to the account this game belongs to, to open it.', 'bad'); return false; }
+  try { await sync.download(id, account.id); return true; } catch (err) { toast(`Couldn't fetch that game: ${err.message}`, 'bad'); return false; }
+}
+
+async function continueSave(id) {
+  if (!(await ensureLocal(id))) return renderSaves();
   let g;
   try { g = saves.load(id); } catch (e) { console.error(e); }
   if (!g) { toast("That saved game couldn't be opened.", 'bad'); return renderSaves(); }
@@ -198,9 +228,31 @@ function download(name, data) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function renderSaves() {
+// Shown under a card: where this save lives.
+function saveWhere(sv) {
+  if (!account.signedIn) return sv.acct ? '' : ' · only on this browser';
+  if (sv.acct !== account.id || sv.localOnly) return ' · only on this browser';
+  if (sv.remote) return ' · in your account';
+  return sv.synced ? '' : ' · not uploaded yet';
+}
+
+let savesSyncing = false;
+async function syncSaves() {
+  if (!account.signedIn || savesSyncing) return;
+  savesSyncing = true;
+  try {
+    const r = await sync.pull(account.id);
+    if (r.updated) toast(`${r.updated} game${r.updated === 1 ? ' was' : 's were'} played further on another browser.`);
+  } catch (e) { console.warn('save sync failed', e); }
+  savesSyncing = false;
+  if (screen === 'saves') renderSaves(false);
+}
+
+function renderSaves(pull = true) {
   screen = 'saves';
+  if (pull && account.signedIn) syncSaves();
   const list = saves.list();
+  const mine = (sv) => account.signedIn && sv.acct === account.id && !sv.localOnly;
   app.innerHTML = h`
   <div class="setup">
     <div class="row" style="margin-bottom:14px"><h2 style="margin:0">Saved games</h2><span class="spacer"></span><button id="back">← Title</button></div>
@@ -210,17 +262,18 @@ function renderSaves() {
         <div class="saveinfo">
           <b>${esc(saveNames(sv))}</b>
           <div>${esc(SCENARIOS[sv.scenario]?.name || sv.scenario)} · ${saveWeek(sv)} · ${DIFF_LABELS[sv.difficulty] || ''} rivals</div>
-          <div class="dim">${saveStatus(sv)} · last played ${ago(sv.updatedAt)}</div>
+          <div class="dim">${saveStatus(sv)} · last played ${ago(sv.updatedAt)}${saveWhere(sv)}</div>
         </div>
         <div class="saveacts">
           <button class="primary" data-cont>Continue</button>
           <button data-export>Export</button>
           <button data-delete>Delete</button>
+          ${account.signedIn ? (mine(sv) ? (sv.remote ? '' : '<button class="small" data-unlink title="Remove it from your account; it stays here">Keep on this browser only</button>') : '<button class="small" data-move>Move to account</button>') : ''}
         </div>
-      </div>`).join('')}</div>` : '<p class="dim">No saved games on this browser yet. Every week you play is saved automatically.</p>'}
+      </div>`).join('')}</div>` : '<p class="dim">No saved games yet. Every week you play is saved automatically.</p>'}
     <div class="row" style="margin-top:16px">
       <label class="button">Import a save file <input type="file" id="importsave" accept=".json,application/json" hidden></label>
-      <span class="dim">Single-player and hotseat games are saved in this browser.</span>
+      <span class="dim">${account.signedIn ? `Games you start while signed in are kept in your account too, so you can continue them on any browser.${savesSyncing ? ' Syncing…' : ''}` : 'Single-player and hotseat games are saved in this browser. Sign in to keep them in your account.'}</span>
     </div>
   </div>`;
   app.querySelector('#back').onclick = () => { screen = 'setup'; renderSetup(); };
@@ -228,11 +281,19 @@ function renderSaves() {
     const id = el.dataset.sid;
     el.querySelector('[data-cont]').onclick = () => continueSave(id);
     el.querySelector('[data-delete]').onclick = () => { ui.modal = { deleteSave: id }; renderModal(); };
-    el.querySelector('[data-export]').onclick = () => {
+    el.querySelector('[data-export]').onclick = async () => {
+      if (!(await ensureLocal(id))) return;
       const g = saves.load(id);
       if (!g) return toast("That saved game couldn't be opened.", 'bad');
       download(`khaos-inc-${g.scenario}-week${g.turn}.json`, exportFile(g));
+      if (screen === 'saves') renderSaves(false);
     };
+    el.querySelector('[data-unlink]')?.addEventListener('click', () => { ui.modal = { unlinkSave: id }; renderModal(); });
+    el.querySelector('[data-move]')?.addEventListener('click', async () => {
+      const r = await sync.moveOne(id, account.id);
+      toast(r === 'ok' ? 'Moved into your account.' : r === 'limit' ? 'Your account is full (100 saved games). Delete some old ones first.' : r === 'conflict' ? 'Your account has a newer copy of this game; that one is kept.' : "Couldn't move it right now; try again later.", r === 'ok' ? '' : 'bad');
+      renderSaves(false);
+    });
   });
   app.querySelector('#importsave').onchange = async (e) => {
     const f = e.target.files[0];
@@ -856,8 +917,15 @@ function renderModal() {
     if (!sv) { ui.modal = null; return; }
     body = h`<h2 style="margin-bottom:12px">Abandon this game?</h2>
       <p>${esc(saveTitle(sv))}.</p>
-      <p class="dim">It will be deleted from this browser. This can't be undone.</p>
+      <p class="dim">It will be deleted from ${sv.acct && !sv.localOnly ? 'every browser signed in to your account' : 'this browser'}. This can't be undone.</p>
       <div class="row" style="justify-content:flex-end"><button class="primary" data-close>Keep it</button><button class="danger" data-del-confirm>Delete game</button></div>`;
+  } else if (m.unlinkSave) {
+    const sv = saves.list().find((x) => x.id === m.unlinkSave);
+    if (!sv) { ui.modal = null; return; }
+    body = h`<h2 style="margin-bottom:12px">Keep this game on this browser only?</h2>
+      <p>${esc(saveTitle(sv))}.</p>
+      <p class="dim">It will be removed from your account, so your other browsers lose it. This browser keeps playing it.</p>
+      <div class="row" style="justify-content:flex-end"><button class="primary" data-close>Leave it in my account</button><button class="danger" data-unlink-confirm>Remove from account</button></div>`;
   } else if (m.pass) {
     const nextP = game.players.find((p) => p.name === m.pass);
     body = h`<div class="row" style="gap:14px">${nextP ? bossFace(nextP, 96) : ''}<h2>Pass to ${esc(m.pass)}</h2></div><p class="dim">No peeking.</p><div class="row" style="justify-content:flex-end"><button class="primary" data-close>I'm ${esc(m.pass)}</button></div>`;
@@ -867,7 +935,16 @@ function renderModal() {
   wrap.querySelectorAll('[data-close]').forEach((b) => (b.onclick = () => { ui.modal = null; wrap.remove(); }));
   wrap.querySelector('[data-force]')?.addEventListener('click', () => { ui.modal = null; ui.confirmIdle = true; wrap.remove(); endTurn(); });
   wrap.querySelector('[data-save]')?.addEventListener('click', () => { if (saveLocal()) { ui.modal = null; wrap.remove(); toast('Saved.'); } });
-  wrap.querySelector('[data-del-confirm]')?.addEventListener('click', () => { saves.remove(m.deleteSave); ui.modal = null; wrap.remove(); toast('Saved game deleted.'); renderSaves(); });
+  wrap.querySelector('[data-del-confirm]')?.addEventListener('click', async () => {
+    ui.modal = null; wrap.remove();
+    await sync.remove(m.deleteSave, account.signedIn ? account.id : null);
+    toast('Saved game deleted.'); renderSaves(false);
+  });
+  wrap.querySelector('[data-unlink-confirm]')?.addEventListener('click', async () => {
+    ui.modal = null; wrap.remove();
+    try { await sync.unlink(m.unlinkSave); toast('Removed from your account. It stays on this browser.'); } catch (e) { toast(`Couldn't remove it: ${e.message}`, 'bad'); }
+    renderSaves(false);
+  });
   wrap.querySelector('[data-quit]')?.addEventListener('click', () => { ui.modal = null; wrap.remove(); game = null; local = null; screen = 'setup'; renderSetup(); });
   if (net) bindNetModal(wrap);
   bindMusic(wrap);
@@ -895,9 +972,61 @@ function renderEndgame() {
 }
 
 
+// ---------------- moving browser saves into an account ----------------
+// Offered (never done silently: this could be a shared computer) when a signed-in browser has saves
+// that aren't in any account and that the player hasn't chosen to keep here. "Not now" asks again
+// on the next visit; unticked games are kept on this browser and not asked about again.
+let moveOffered = false;
+function maybeOfferMoves() {
+  if (!account.signedIn || moveOffered || screen === 'game' || document.querySelector('.modal-bg')) return;
+  const list = sync.pendingMoves();
+  if (!list.length) return;
+  moveOffered = true;
+  const ticked = new Set(list.map((sv) => sv.id));
+  const wrap = document.createElement('div');
+  wrap.className = 'modal-bg moveprompt';
+  const draw = (busy = '') => {
+    wrap.innerHTML = h`<div class="modal">
+      <h2 style="margin-bottom:8px">Move saved games into your account?</h2>
+      <p>This browser has ${list.length} saved game${list.length === 1 ? '' : 's'} that ${list.length === 1 ? "isn't" : "aren't"} in your account yet. Games you move can be continued on any browser you sign in on.</p>
+      <div class="movelist">${list.map((sv) => h`
+        <label class="moveitem"><input type="checkbox" data-mv="${esc(sv.id)}" ${ticked.has(sv.id) ? 'checked' : ''} ${busy ? 'disabled' : ''}>
+          <span class="savefaces">${sv.humans.slice(0, 4).map((x) => faceImg(BOSS_FACES.includes(x.face) ? x.face : BOSS_FACES[0], 32)).join('')}</span>
+          <span><b>${esc(saveNames(sv))}</b><br><span class="dim">${esc(SCENARIOS[sv.scenario]?.name || sv.scenario)} · ${saveWeek(sv)} · last played ${ago(sv.updatedAt)}</span></span></label>`).join('')}</div>
+      <p class="dim">Unticked games stay on this browser only, and you won't be asked about them again. You can still move any of them later from Saved games.</p>
+      ${busy ? `<p>${esc(busy)}</p>` : ''}
+      <div class="row" style="justify-content:flex-end"><button data-later ${busy ? 'disabled' : ''}>Not now</button><button class="primary" data-go ${busy ? 'disabled' : ''}>${ticked.size ? `Move ${ticked.size} game${ticked.size === 1 ? '' : 's'}` : 'Keep them all here'}</button></div>
+    </div>`;
+    wrap.querySelectorAll('[data-mv]').forEach((cb) => (cb.onchange = () => { if (cb.checked) ticked.add(cb.dataset.mv); else ticked.delete(cb.dataset.mv); draw(); }));
+    wrap.querySelector('[data-later]').onclick = () => wrap.remove();
+    wrap.querySelector('[data-go]').onclick = async () => {
+      sync.keepLocal(list.filter((sv) => !ticked.has(sv.id)).map((sv) => sv.id));
+      const r = ticked.size ? await sync.moveLocal([...ticked], account.id, (i, n) => draw(`Moving ${i} of ${n}…`)) : null;
+      wrap.remove();
+      if (r) {
+        const bits = [];
+        if (r.moved) bits.push(`Moved ${r.moved} saved game${r.moved === 1 ? '' : 's'} into your account.`);
+        if (r.conflicts) bits.push(`${r.conflicts} already had a newer copy in your account, which is kept.`);
+        if (r.deleted) bits.push(`${r.deleted} had been deleted from your account and ${r.deleted === 1 ? 'was' : 'were'} removed here.`);
+        if (r.overLimit) bits.push(`${r.overLimit} didn't fit (accounts hold 100 saved games) and stay on this browser; delete some old games to make room.`);
+        if (r.failed) bits.push(`${r.failed} couldn't be moved right now and will be offered again next time.`);
+        toast(bits.join(' ') || 'Nothing to move.', r.failed || r.overLimit ? 'bad' : '');
+      }
+      if (screen === 'saves') renderSaves(false); else if (screen === 'setup') renderSetup();
+    };
+  };
+  draw();
+  document.body.appendChild(wrap);
+}
+
 boot();
 // The account chip appears once the server answers (it stays hidden when there is no server).
-refreshAccount().then(() => { if (screen === 'setup') renderSetup(); else if (screen === 'lobby') render(); });
+refreshAccount().then(() => {
+  // Server-only entries belong to whoever was signed in; keep only the current account's.
+  saves.dropRemote({ keep: account.signedIn ? account.id : null });
+  if (screen === 'setup') renderSetup(); else if (screen === 'lobby') render(); else if (screen === 'saves') renderSaves();
+  if (account.signedIn) syncSaves().then(() => { if (screen === 'setup') renderSetup(); maybeOfferMoves(); });
+});
 
 // =====================================================================
 // Multiplayer

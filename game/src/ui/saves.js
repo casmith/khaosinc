@@ -3,6 +3,12 @@
 //   khaos-saves      { [id]: summary }
 //   khaos-save:<id>  full engine state (with saveId / createdAt on it)
 // Takes the storage object as a parameter so tests can pass a stub.
+//
+// Sync flags on each index entry (see sync.js):
+//   acct       id of the account this save belongs to (synced to), or null for browser-only saves
+//   synced     the server has this exact turn
+//   localOnly  the player chose to keep it off their account; never uploaded or asked about
+//   remote     the newest state is on the server: download it before playing (may have no slot yet)
 
 export const INDEX_KEY = 'khaos-saves';
 export const LEGACY_KEY = 'khaos-save';
@@ -46,14 +52,17 @@ export function createSaves(storage) {
   const writeIndex = (idx) => storage.setItem(INDEX_KEY, JSON.stringify(idx));
 
   const api = {
-    // Newest first. Index entries whose slot has gone missing are dropped.
+    // Newest first. Index entries whose slot has gone missing are dropped (unless the state is on
+    // the server).
     list() {
       const idx = readIndex();
       let dirty = false;
-      for (const id of Object.keys(idx)) if (storage.getItem(slotKey(id)) === null) { delete idx[id]; dirty = true; }
+      for (const id of Object.keys(idx)) if (!idx[id].remote && storage.getItem(slotKey(id)) === null) { delete idx[id]; dirty = true; }
       if (dirty) writeIndex(idx);
       return Object.values(idx).sort((a, b) => b.updatedAt - a.updatedAt);
     },
+
+    entry(id) { return readIndex()[id] || null; },
 
     load(id) {
       const raw = storage.getItem(slotKey(id));
@@ -65,14 +74,64 @@ export function createSaves(storage) {
 
     // Gives the game an id on its first save. Throws on a full storage (QuotaExceededError);
     // the slot is written before the index so a failure never leaves an entry without its state.
-    save(game) {
+    // A new save belongs to `acct` (the signed-in account, if any); later saves keep their flags.
+    save(game, { acct = null } = {}) {
       if (!game.saveId) game.saveId = newSaveId();
       if (!game.createdAt) game.createdAt = Date.now();
       storage.setItem(slotKey(game.saveId), JSON.stringify(game));
       const idx = readIndex();
-      idx[game.saveId] = summarize(game);
+      const prev = idx[game.saveId];
+      idx[game.saveId] = {
+        ...summarize(game),
+        acct: prev ? prev.acct ?? null : acct,
+        localOnly: !!prev?.localOnly,
+        synced: false,
+        remote: false,
+      };
       writeIndex(idx);
       return idx[game.saveId];
+    },
+
+    setFlags(id, patch) {
+      const idx = readIndex();
+      if (!idx[id]) return null;
+      Object.assign(idx[id], patch);
+      writeIndex(idx);
+      return idx[id];
+    },
+
+    // A save whose newest state is on the server (summary from the server's list).
+    setRemote(summary, acct) {
+      const idx = readIndex();
+      const { turn, serverUpdatedAt, ...rest } = summary;
+      idx[summary.id] = { ...rest, week: turn ?? summary.week, acct, localOnly: false, synced: true, remote: true };
+      writeIndex(idx);
+    },
+
+    // Stores a state downloaded from the server; the slot is now current.
+    storeDownloaded(game, acct) {
+      game.saveId = game.saveId || game.id;
+      storage.setItem(slotKey(game.saveId), JSON.stringify(game));
+      const idx = readIndex();
+      idx[game.saveId] = { ...summarize(game), updatedAt: idx[game.saveId]?.updatedAt ?? Date.now(), acct, localOnly: false, synced: true, remote: false };
+      writeIndex(idx);
+      return idx[game.saveId];
+    },
+
+    // Signing out: entries that only exist on the server go; a stale local copy becomes the entry
+    // again. `keep`: an account still signed in here, whose entries stay. With `unlink` (the account
+    // was deleted) every save becomes browser-only.
+    dropRemote({ unlink = false, keep = null } = {}) {
+      const idx = readIndex();
+      for (const [id, e] of Object.entries(idx)) {
+        if (e.remote && !(keep && e.acct === keep)) {
+          const raw = storage.getItem(slotKey(id));
+          if (raw === null) { delete idx[id]; continue; }
+          try { idx[id] = { ...summarize({ ...JSON.parse(raw), saveId: id }), acct: e.acct, localOnly: false, synced: false, remote: false }; } catch { delete idx[id]; continue; }
+        }
+        if (unlink) Object.assign(idx[id], { acct: null, synced: false });
+      }
+      writeIndex(idx);
     },
 
     remove(id) {
@@ -88,7 +147,7 @@ export function createSaves(storage) {
       const game = file.game;
       delete game.saveId;
       game.createdAt = Date.now();
-      return api.save(game);
+      return api.save(game, { acct: null });
     },
 
     // The single save from before slots existed becomes a slot of its own. A corrupt one is left

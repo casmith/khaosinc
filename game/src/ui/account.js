@@ -21,7 +21,7 @@ export function accountChip() {
     : '<button id="acctchip" class="acctchip">Sign in</button>';
 }
 
-// opts: { toast(msg, kind), onChange(), clearLocalSaves() }
+// opts: { toast(msg, kind), onChange(), clearLocalSaves(), onSignedOut({ deleted }) }
 let ctx = null;
 let v = null;   // modal state
 export function openAccount(opts) {
@@ -175,8 +175,9 @@ async function run(fn) {
 }
 
 // After sign-out or deletion this browser starts again as a fresh anonymous player.
-async function becomeAnonymous() {
+async function becomeAnonymous(deleted = false) {
   rotateKey();
+  ctx.onSignedOut?.({ deleted });
   await refreshAccount();
   ctx.onChange?.();
 }
@@ -229,7 +230,7 @@ function bind(wrap) {
         if (d.wipeLocal) ctx.clearLocalSaves?.();
         close();
         ctx.toast('Your account was deleted.');
-        await becomeAnonymous();
+        await becomeAnonymous(true);
       }
     });
   }));

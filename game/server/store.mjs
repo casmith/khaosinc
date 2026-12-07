@@ -96,6 +96,18 @@ export function openStore(dataDir) {
       last_seen INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS devices_account ON devices(account_id);
+    -- Single-player/hotseat saves of signed-in players (the browser keeps its own copy). A deleted
+    -- save keeps a tombstone so another browser's copy isn't uploaded again.
+    CREATE TABLE IF NOT EXISTS saves (
+      owner_hash TEXT NOT NULL,
+      id TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      state TEXT,
+      turn INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      deleted_at INTEGER,
+      PRIMARY KEY (owner_hash, id)
+    );
     CREATE TABLE IF NOT EXISTS auth_tokens (
       token_hash TEXT PRIMARY KEY,
       account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -169,6 +181,18 @@ export function openStore(dataDir) {
     deleteOtherDevices: q('DELETE FROM devices WHERE account_id = ? AND key_hash != ?'),
     setEmail: q('UPDATE accounts SET email = ?, email_verified = 1 WHERE id = ?'),
     setVerified: q('UPDATE accounts SET email_verified = 1 WHERE id = ?'),
+
+    // saves
+    listSaves: q('SELECT id, summary, turn, updated_at, deleted_at FROM saves WHERE owner_hash = ? ORDER BY updated_at DESC'),
+    getSave: q('SELECT * FROM saves WHERE owner_hash = ? AND id = ?'),
+    upsertSave: q(`INSERT INTO saves (owner_hash, id, summary, state, turn, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, NULL)
+                   ON CONFLICT(owner_hash, id) DO UPDATE SET summary = excluded.summary, state = excluded.state, turn = excluded.turn,
+                   updated_at = excluded.updated_at, deleted_at = NULL`),
+    tombstoneSave: q(`INSERT INTO saves (owner_hash, id, summary, state, turn, updated_at, deleted_at) VALUES (?, ?, '{}', NULL, 0, ?, ?)
+                      ON CONFLICT(owner_hash, id) DO UPDATE SET state = NULL, deleted_at = excluded.deleted_at`),
+    countLiveSaves: q('SELECT COUNT(*) AS n FROM saves WHERE owner_hash = ? AND deleted_at IS NULL'),
+    deleteOwnerSaves: q('DELETE FROM saves WHERE owner_hash = ?'),
+    pruneTombstones: q('DELETE FROM saves WHERE deleted_at IS NOT NULL AND deleted_at < ?'),
 
     // reset / verify tokens (stored as sha256)
     insertAuthToken: q('INSERT INTO auth_tokens (token_hash, account_id, purpose, email, expires_at) VALUES (?, ?, ?, ?, ?)'),

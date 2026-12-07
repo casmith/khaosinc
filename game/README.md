@@ -16,7 +16,11 @@ node server/index.mjs        # http://<this machine>:8731
 
 Single-player and hotseat games run entirely in the browser. Every game you start is autosaved
 in its own slot in localStorage; **Saved games** on the title screen lists them so you can continue,
-export or delete any of them (and import an exported file). The server
+export or delete any of them (and import an exported file). When you're signed in to an account,
+games you start are kept in the account too, so you can continue them on any browser you sign in
+on; whichever copy is further along wins. After signing in you're asked whether to move this
+browser's other saves into the account, and each card can be moved in or kept on this browser
+only later. The server
 adds multiplayer and stores those games in `data/khaos.db` (older installs: `blacktide.db` is renamed on first start). Back that file up to keep your saves.
 
 Settings come from environment variables: `PORT` (8731), `HOST` (0.0.0.0), `DATA_DIR` (./data),
@@ -174,10 +178,10 @@ src/engine/rules.js  game state, turn resolution, TUNING knobs
 src/engine/rng.js    seeded RNG stored in the save, so saves replay deterministically
 src/engine/ai.js     rival bosses
 src/engine/view.js   per-player redacted views, orders as data (shared by client and server)
-src/ui/              DOM UI (main.js, net.js multiplayer client, saves.js save slots, account.js, art.js, music.js, style.css)
-server/              Node server: static files, REST + SSE API (index.mjs), rooms.mjs, store.mjs, accounts.mjs, mail.mjs (SMTP)
+src/ui/              DOM UI (main.js, net.js multiplayer client, saves.js save slots, sync.js server copies, account.js, art.js, music.js, style.css)
+server/              Node server: static files, REST + SSE API (index.mjs), rooms.mjs, store.mjs, accounts.mjs, saves.mjs, mail.mjs (SMTP)
 tools/               make-portraits.mjs (+ portrait.mjs, poses.mjs, pixel.mjs, portrait-specs.mjs), make-playlist.mjs
-tests/               engine, net, saves, accounts, mail and reset (email flows) tests; fake-smtp.mjs; sim.mjs (AI-vs-AI simulation)
+tests/               engine, net, saves, sync, accounts, mail and reset (email flows) tests; fake-smtp.mjs; sim.mjs (AI-vs-AI simulation)
 deploy/k8s/          Kubernetes manifest
 ```
 
