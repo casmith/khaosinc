@@ -53,17 +53,23 @@ export function workflow({ prompt, negative, pose, ref, seed, batch = 1, steps =
 }
 
 // Plain txt2img scene: SDXL + pixel-art LoRA, no pose control. Used for venue art.
-export function sceneWorkflow({ prompt, negative, seed, batch = 1, steps = 30, cfg = 6.5, lora = 0.8, width = 1216, height = 768, prefix = 'scene', ref = null, ipWeight = 0.5 }) {
+export function sceneWorkflow({ prompt, negative, seed, batch = 1, steps = 30, cfg = 6.5, lora = 0.8, width = 1216, height = 768, prefix = 'scene', ref = null, ipWeight = 0.5, init = null, denoise = 1 }) {
   const w = {
     1: { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: 'sd_xl_base_1.0.safetensors' } },
     2: { class_type: 'LoraLoader', inputs: { model: ['1', 0], clip: ['1', 1], lora_name: 'pixel-art-xl.safetensors', strength_model: lora, strength_clip: lora } },
     3: { class_type: 'CLIPTextEncode', inputs: { clip: ['2', 1], text: prompt } },
     4: { class_type: 'CLIPTextEncode', inputs: { clip: ['2', 1], text: negative } },
     8: { class_type: 'EmptyLatentImage', inputs: { width, height, batch_size: batch } },
-    9: { class_type: 'KSampler', inputs: { model: ['2', 0], seed, steps, cfg, sampler_name: 'dpmpp_2m', scheduler: 'karras', positive: ['3', 0], negative: ['4', 0], latent_image: ['8', 0], denoise: 1 } },
+    9: { class_type: 'KSampler', inputs: { model: ['2', 0], seed, steps, cfg, sampler_name: 'dpmpp_2m', scheduler: 'karras', positive: ['3', 0], negative: ['4', 0], latent_image: ['8', 0], denoise } },
     10: { class_type: 'VAEDecode', inputs: { samples: ['9', 0], vae: ['1', 2] } },
     11: { class_type: 'SaveImage', inputs: { images: ['10', 0], filename_prefix: prefix } },
   };
+  // Optional img2img start (an uploaded image name): keeps its layout, e.g. exact lettering, at denoise < 1.
+  if (init) {
+    w[15] = { class_type: 'LoadImage', inputs: { image: init } };
+    w[16] = { class_type: 'VAEEncode', inputs: { pixels: ['15', 0], vae: ['1', 2] } };
+    w[8] = { class_type: 'RepeatLatentBatch', inputs: { samples: ['16', 0], amount: batch } };
+  }
   // Optional IP-Adapter reference (an uploaded image name) to keep a character's look.
   if (ref) {
     w[12] = { class_type: 'LoadImage', inputs: { image: ref } };

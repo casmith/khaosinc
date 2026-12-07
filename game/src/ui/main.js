@@ -69,7 +69,7 @@ function renderSetup() {
   const saved = localStorage.getItem(SAVE_KEY);
   app.innerHTML = h`
   <div class="setup">
-    <div class="hero">${skyline()}<div class="logo">KHAOS, INC.</div></div>
+    <div class="hero">${skyline()}<img class="logo-img" src="src/ui/logo.png" width="384" height="96" alt="Khaos, Inc."></div>
     <div class="tagline">2071. The sea took the lower city and the law went with it. Six bosses want what's left.</div>
     <h3>Scenario</h3>
     <div class="choices">${Object.entries(SCENARIOS).map(([k, s]) => h`
@@ -147,7 +147,7 @@ function render() {
   app.innerHTML = h`
   <div class="game">
     <div class="topbar">
-      <div class="logo">KHAOS, INC.</div>
+      <img class="logo-img" src="src/ui/logo-small.png" width="192" height="48" alt="Khaos, Inc.">
       <div class="stat"><small>${esc(scn.name)}</small><b>${turnDate(game.turn)}${left !== null ? ` <span class="dim">· ${left} left</span>` : ''}</b></div>
       <div class="stat"><small>Cash</small><b class="${me.cash < 0 ? 'bad' : ''}">$${me.cash}</b></div>
       <div class="stat"><small>Next turn</small><b class="${inc.net >= 0 ? 'good' : 'bad'}">${signed(inc.net)}</b></div>
