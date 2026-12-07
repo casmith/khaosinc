@@ -23,6 +23,13 @@ Settings come from environment variables: `PORT` (8731), `HOST` (0.0.0.0), `DATA
 `MUSIC_DIR` (./music), `BASE_PATH` (serve under a sub-path, e.g. `/khaos`), `TRUST_PROXY`
 (set to 1 behind a reverse proxy or Cloudflare Tunnel so rate limits see real client IPs).
 
+Account emails (verification, password reset, email-change and deletion notices) need SMTP:
+`SMTP_HOST`, `SMTP_PORT` (587), `SMTP_SECURE` (`starttls`, `tls` for port 465, or `none`),
+`SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` (e.g. `Khaos, Inc. <noreply@example.com>`) and `PUBLIC_URL`,
+the address players use (including any `BASE_PATH`), which every emailed link starts with. Links
+are never built from the request's Host header. Without `SMTP_HOST` the emails, links included,
+are written to the server log instead, which is handy for local testing.
+
 ## Multiplayer
 
 Click **Multiplayer** on the title screen and enter a boss name. Your browser gets a private identity
@@ -34,7 +41,9 @@ another browser brings them there too. In multiplayer, bosses show as `Boss name
 `(guest)` for players without an account. From the account panel you can rename (the old name is
 free for anyone straight away; 3 renames a day), change your password (signs out your other
 browsers), see and sign out browsers, sign out, or delete the account. Deleting it closes lobbies you
-host and hands your bosses in running games to the AI.
+host and hands your bosses in running games to the AI. The email confirms with a link, and
+**Forgot your password?** emails a reset link that works once, for an hour; resetting signs out
+every browser. Changing your email takes effect once the new address is confirmed.
 
 - **Open games**: games waiting for players. 🔒 means a password is required. Or type a join
   code (`TIDE-XXXX`), or open an invite link (`?join=CODE`).
@@ -61,7 +70,10 @@ For another device, use the rejoin link in the in-game menu. It works like a pas
 music at `/music`. `deploy/k8s/khaos-inc.yaml` has a namespace, PVC, Deployment and Service. Keep it
 at **one replica** with the `Recreate` strategy, because state lives in SQLite and the live
 connections are in memory. For a Cloudflare Tunnel, route a hostname to the Service; the 20 s
-heartbeat keeps live updates open through Cloudflare.
+heartbeat keeps live updates open through Cloudflare. For account emails, uncomment the SMTP
+settings and `PUBLIC_URL` in the manifest and put the SMTP login in a Secret named
+`khaos-inc-smtp` (`kubectl -n khaos-inc create secret generic khaos-inc-smtp
+--from-literal=SMTP_USER=... --from-literal=SMTP_PASS=...`); the Deployment picks it up if it exists.
 
 ```sh
 docker build -t khaos-inc . && docker run -p 8731:8731 -v khaos-inc-data:/data -v "$PWD/music:/music:ro" khaos-inc
@@ -162,10 +174,10 @@ src/engine/rules.js  game state, turn resolution, TUNING knobs
 src/engine/rng.js    seeded RNG stored in the save, so saves replay deterministically
 src/engine/ai.js     rival bosses
 src/engine/view.js   per-player redacted views, orders as data (shared by client and server)
-src/ui/              DOM UI (main.js, net.js multiplayer client, art.js, music.js, style.css)
-server/              Node server: static files, REST + SSE API (index.mjs), rooms.mjs, store.mjs
+src/ui/              DOM UI (main.js, net.js multiplayer client, saves.js save slots, account.js, art.js, music.js, style.css)
+server/              Node server: static files, REST + SSE API (index.mjs), rooms.mjs, store.mjs, accounts.mjs, mail.mjs (SMTP)
 tools/               make-portraits.mjs (+ portrait.mjs, poses.mjs, pixel.mjs, portrait-specs.mjs), make-playlist.mjs
-tests/               engine.test.mjs, net.test.mjs, sim.mjs (AI-vs-AI simulation)
+tests/               engine, net, saves, accounts, mail and reset (email flows) tests; fake-smtp.mjs; sim.mjs (AI-vs-AI simulation)
 deploy/k8s/          Kubernetes manifest
 ```
 

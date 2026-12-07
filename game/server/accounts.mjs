@@ -3,7 +3,7 @@
 // Everything the server keeps per player is keyed by an owner hash. An anonymous browser's owner
 // is sha256(its key); a browser signed in to an account uses the account's owner_hash (random,
 // never sent to a client). Signing in moves the browser's anonymous seats to the account.
-import { randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
+import { randomBytes, createHash, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { HttpError } from './rooms.mjs';
 
@@ -52,9 +52,15 @@ export function deviceLabel(ua = '') {
 }
 
 const deviceId = (keyHash) => keyHash.slice(0, 16);
+const sha256 = (s) => createHash('sha256').update(String(s)).digest('hex');
+export const RESET_TTL = 3600e3;          // 1 hour
+export const VERIFY_TTL = 7 * 86400e3;    // 7 days
 
 export class Accounts {
-  constructor(store, rooms, log = () => {}) {
+  // mailer: { mode, send({ to, subject, text }) } from mail.mjs; publicUrl: base for emailed links.
+  constructor(store, rooms, log = () => {}, { mailer = null, publicUrl = 'http://localhost:8731' } = {}) {
+    this.mailer = mailer;
+    this.publicUrl = publicUrl.replace(/\/+$/, '');
     this.store = store;
     this.s = store.s;
     this.rooms = rooms;
@@ -83,7 +89,109 @@ export class Accounts {
 
   me(keyHash) {
     const a = this.accountFor(keyHash);
-    return a ? { signedIn: true, username: a.username, email: a.email, emailVerified: !!a.email_verified } : { signedIn: false };
+    const mail = this.mailer?.mode || 'off';
+    return a ? { signedIn: true, username: a.username, email: a.email, emailVerified: !!a.email_verified, mail } : { signedIn: false, mail };
+  }
+
+  // ---- email ----
+  // Sent after the response, so a slow mail server never slows a request or hints whether an
+  // account exists. The mailer logs failures itself.
+  mail(to, subject, text) {
+    if (!this.mailer) return;
+    setImmediate(() => this.mailer.send({ to, subject, text }).catch(() => {}));
+  }
+  newAuthToken(accountId, purpose, email, ttl) {
+    const t = randomBytes(32).toString('base64url');
+    this.s.insertAuthToken.run(sha256(t), accountId, purpose, email, Date.now() + ttl);
+    return t;
+  }
+  link(param, token) { return `${this.publicUrl}/?${param}=${encodeURIComponent(token)}`; }
+
+  sendVerify(a, email = a.email) {
+    this.s.dropUnusedTokens.run(a.id, 'verify');
+    const t = this.newAuthToken(a.id, 'verify', email, VERIFY_TTL);
+    const change = email !== a.email;
+    this.mail(email, change ? 'Confirm your new email for Khaos, Inc.' : 'Confirm your email for Khaos, Inc.',
+      `Hi ${a.username},\n\n${change ? 'Confirm this as the new email address for your Khaos, Inc. account' : 'Confirm your email address for your Khaos, Inc. account'}:\n\n${this.link('verify', t)}\n\n`
+      + `The link works for 7 days.${change ? ` Until you confirm, your account keeps using ${a.email}.` : ''} If you didn't ask for this, ignore this email.\n`);
+  }
+
+  resendVerify(keyHash) {
+    const a = this.requireAccount(keyHash);
+    if (!a.email_verified) this.sendVerify(a);
+  }
+
+  // A pending change only takes effect once the new address is confirmed.
+  async changeEmail(keyHash, { password, email } = {}) {
+    const a = this.requireAccount(keyHash);
+    await this.verifyPassword(a, password);
+    const mail = cleanEmail(email);
+    if (mail === a.email) throw bad('That’s already your email');
+    const other = this.s.accountByEmail.get(mail);
+    if (other && other.id !== a.id) throw new HttpError(409, 'Another account uses that email');
+    this.sendVerify(a, mail);
+  }
+
+  verify({ token } = {}) {
+    const row = this.s.getAuthToken.get(sha256(String(token ?? '')));
+    if (!row || row.purpose !== 'verify' || row.used_at || row.expires_at < Date.now()) throw bad('That link has expired or was already used');
+    const a = this.s.accountById.get(row.account_id);
+    if (!a) throw bad('That link has expired or was already used');
+    const email = row.email || a.email;
+    if (email !== a.email) {
+      const other = this.s.accountByEmail.get(email);
+      if (other && other.id !== a.id) throw new HttpError(409, 'Another account uses that email now');
+    }
+    this.store.tx(() => {
+      this.s.useAuthToken.run(Date.now(), row.token_hash);
+      this.s.setEmail.run(email, a.id);
+    });
+    if (email !== a.email) {
+      this.mail(a.email, 'Your Khaos, Inc. email was changed',
+        `Hi ${a.username},\n\nThe email address for your Khaos, Inc. account was changed from this one to ${email}.\n\nIf that wasn't you, someone knows your password: sign in and change it, or ask whoever runs this server for help.\n`);
+    }
+    return { email };
+  }
+
+  // Always the same answer, whether or not an account uses the address.
+  forgot({ email } = {}) {
+    let mail;
+    try { mail = cleanEmail(email); } catch { return; }
+    const a = this.s.accountByEmail.get(mail);
+    if (!a) return;
+    this.s.dropUnusedTokens.run(a.id, 'reset');   // a new link replaces older ones
+    const t = this.newAuthToken(a.id, 'reset', null, RESET_TTL);
+    this.mail(a.email, 'Reset your Khaos, Inc. password',
+      `Hi ${a.username},\n\nSomeone (hopefully you) asked to reset the password for your Khaos, Inc. account. Choose a new one here:\n\n${this.link('reset', t)}\n\n`
+      + `The link works once, for one hour. If you didn't ask, ignore this email; your password stays the same.\n`);
+  }
+
+  // Sets the password, signs out every browser, then signs this one in.
+  async reset(keyHash, { token, password } = {}, ua) {
+    const row = this.s.getAuthToken.get(sha256(String(token ?? '')));
+    if (!row || row.purpose !== 'reset' || row.used_at || row.expires_at < Date.now()) throw bad('That reset link has expired or was already used. Ask for a new one.');
+    const a = this.s.accountById.get(row.account_id);
+    if (!a) throw bad('That reset link has expired or was already used. Ask for a new one.');
+    const hash = await hashPassword(checkNewPassword(password, a.username, a.email));
+    if (this.s.getAuthToken.get(row.token_hash).used_at) throw bad('That reset link was already used');
+    const devices = this.s.deviceKeys.all(a.id).map((d) => d.key_hash);
+    this.store.tx(() => {
+      this.s.useAuthToken.run(Date.now(), row.token_hash);
+      this.s.dropUnusedTokens.run(a.id, 'reset');
+      this.s.setPassword.run(hash, Date.now(), a.id);
+      this.s.deleteOtherDevices.run(a.id, '');
+    });
+    this.rooms.revokeDevices(devices);
+    // The link may be opened on a browser signed in to some other account.
+    if (this.accountFor(keyHash)) this.logout(keyHash);
+    this.attach(keyHash, a, ua);
+    this.log(`account ${a.id} password reset`);
+    return this.me(keyHash);
+  }
+
+  pruneTokens() {
+    const day = Date.now() - 86400e3;
+    this.s.pruneAuthTokens.run(day, day);
   }
 
   // Attach this browser to the account and move its anonymous seats over.
@@ -110,6 +218,7 @@ export class Accounts {
     const account = { id, owner_hash: `acct:${randomBytes(32).toString('hex')}` };
     this.store.tx(() => this.s.insertAccount.run(id, name, mail, hash, account.owner_hash, now, now));
     this.attach(keyHash, account, ua);
+    this.sendVerify({ id, username: name, email: mail });
     this.log(`account ${id} registered`);
     return this.me(keyHash);
   }
@@ -196,6 +305,8 @@ export class Accounts {
     this.s.deleteAccount.run(a.id);   // devices and auth tokens go with it
     this.rooms.deleteOwner(a.owner_hash);
     this.log(`account ${a.id} deleted`);
+    this.mail(a.email, 'Your Khaos, Inc. account was deleted',
+      `Hi ${a.username},\n\nYour Khaos, Inc. account was deleted, along with everything the server kept for it. Your username is free for anyone to take now.\n\nIf that wasn't you, someone knew your password; the account can't be restored, but you can create a new one.\n`);
     return { email: a.email, username: a.username };
   }
 }

@@ -1,6 +1,7 @@
 // Khaos, Inc. server: static files + multiplayer API. No dependencies.
 //   node server/index.mjs
-// Env: PORT (8731), HOST (0.0.0.0), DATA_DIR (./data), MUSIC_DIR (./music), BASE_PATH (''), TRUST_PROXY (0)
+// Env: PORT (8731), HOST (0.0.0.0), DATA_DIR (./data), MUSIC_DIR (./music), BASE_PATH (''), TRUST_PROXY (0),
+//      PUBLIC_URL (for emailed links), SMTP_HOST / SMTP_PORT / SMTP_SECURE / SMTP_USER / SMTP_PASS / MAIL_FROM
 import { createServer } from 'node:http';
 import { createReadStream, statSync, existsSync, realpathSync } from 'node:fs';
 import { join, resolve, extname, sep } from 'node:path';
@@ -8,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { openStore } from './store.mjs';
 import { Rooms, HttpError, sha256, send } from './rooms.mjs';
 import { Accounts } from './accounts.mjs';
+import { createMailer } from './mail.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const PORT = +(process.env.PORT || 8731);
@@ -21,7 +23,13 @@ const MAX_BODY = 512 * 1024;
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 const store = openStore(DATA_DIR);
 const rooms = new Rooms(store, log);
-const accounts = new Accounts(store, rooms, log);
+// Emailed links are built from PUBLIC_URL, never from the request's Host header (which a client can forge).
+const PUBLIC_URL = (process.env.PUBLIC_URL || `http://localhost:${PORT}${BASE_PATH}`).replace(/\/+$/, '');
+const mailer = createMailer(process.env, log);
+if (mailer.mode === 'smtp' && !process.env.PUBLIC_URL) log('warning: SMTP is set up but PUBLIC_URL is not; emailed links will point at', PUBLIC_URL);
+if (mailer.mode === 'log') log('no SMTP_HOST set: account emails (verification, password reset) are written to this log instead of sent');
+const accounts = new Accounts(store, rooms, log, { mailer, publicUrl: PUBLIC_URL });
+setInterval(() => accounts.pruneTokens(), 86400e3).unref();
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -86,7 +94,8 @@ function serveFile(req, res, file) {
   try { st = statSync(file); } catch { return json(res, 404, { error: 'Not found' }); }
   if (st.isDirectory()) return json(res, 404, { error: 'Not found' });
   const type = MIME[extname(file).toLowerCase()] || 'application/octet-stream';
-  const headers = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Last-Modified': st.mtime.toUTCString(), 'Cache-Control': 'no-cache' };
+  // no-referrer: password reset and verification links carry their token in the page URL.
+  const headers = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Last-Modified': st.mtime.toUTCString(), 'Cache-Control': 'no-cache', 'Referrer-Policy': 'no-referrer' };
   const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
   if (range && (range[1] || range[2])) {
     let start = range[1] ? +range[1] : st.size - +range[2];
@@ -247,6 +256,28 @@ async function account(req, res, path, method, body, ip) {
       if (out.username !== before) allow(`rename:${a.id}`, 3 / 1440, 3);
       return json(res, 200, out);
     }
+    case '/account/resend-verify': {
+      const a = accounts.requireAccount(key);
+      limit(`verify-mail:${a.id}`, 3 / 60, 3, 'We just sent one; check your inbox (and spam) first');
+      accounts.resendVerify(key); return ok();
+    }
+    case '/account/email': {
+      limit(`pw:${ip}`, 10, 10);
+      const a = accounts.requireAccount(key);
+      limit(`verify-mail:${a.id}`, 3 / 60, 3, 'Too many emails sent; try again later');
+      await accounts.changeEmail(key, body); return ok();
+    }
+    case '/account/verify':
+      limit(`token:${ip}`, 10, 10);
+      return json(res, 200, { ok: true, ...accounts.verify(body) });
+    case '/account/forgot':
+      // The same answer either way; limits per address and per email stop it being used to spam.
+      limit(`forgot:${ip}`, 5 / 60, 5, 'Too many reset requests; try again later');
+      limit(`forgot-mail:${String(body.email ?? '').trim().toLowerCase()}`, 3 / 60, 3, 'Too many reset requests; try again later');
+      accounts.forgot(body); return ok();
+    case '/account/reset':
+      limit(`token:${ip}`, 10, 10);
+      return json(res, 200, await accounts.reset(key, body, ua));
     case '/account/delete':
       limit(`pw:${ip}`, 10, 10);
       await accounts.deleteAccount(key, body); return ok();

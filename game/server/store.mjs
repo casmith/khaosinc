@@ -167,6 +167,15 @@ export function openStore(dataDir) {
     listDevices: q('SELECT key_hash, label, created_at, last_seen FROM devices WHERE account_id = ? ORDER BY last_seen DESC'),
     deleteDevice: q('DELETE FROM devices WHERE key_hash = ?'),
     deleteOtherDevices: q('DELETE FROM devices WHERE account_id = ? AND key_hash != ?'),
+    setEmail: q('UPDATE accounts SET email = ?, email_verified = 1 WHERE id = ?'),
+    setVerified: q('UPDATE accounts SET email_verified = 1 WHERE id = ?'),
+
+    // reset / verify tokens (stored as sha256)
+    insertAuthToken: q('INSERT INTO auth_tokens (token_hash, account_id, purpose, email, expires_at) VALUES (?, ?, ?, ?, ?)'),
+    getAuthToken: q('SELECT * FROM auth_tokens WHERE token_hash = ?'),
+    useAuthToken: q('UPDATE auth_tokens SET used_at = ? WHERE token_hash = ?'),
+    dropUnusedTokens: q('DELETE FROM auth_tokens WHERE account_id = ? AND purpose = ? AND used_at IS NULL'),
+    pruneAuthTokens: q('DELETE FROM auth_tokens WHERE expires_at < ? OR used_at < ?'),
   };
 
   return {

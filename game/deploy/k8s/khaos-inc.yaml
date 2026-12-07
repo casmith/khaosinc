@@ -44,6 +44,17 @@ spec:
           env:
             - { name: TRUST_PROXY, value: "true" }   # behind cloudflared / ingress
             # - { name: BASE_PATH, value: "/khaos" }
+            # Account emails (verification, password reset). Without SMTP_HOST they go to the pod log.
+            # PUBLIC_URL is the address players use (include BASE_PATH); emailed links start with it.
+            # - { name: PUBLIC_URL, value: "https://khaos.example.com" }
+            # - { name: SMTP_HOST, value: "smtp.example.com" }
+            # - { name: SMTP_PORT, value: "587" }
+            # - { name: SMTP_SECURE, value: "starttls" }   # starttls (587) | tls (465) | none
+            # - { name: MAIL_FROM, value: "Khaos, Inc. <noreply@example.com>" }
+          envFrom:
+            - secretRef:
+                name: khaos-inc-smtp      # SMTP_USER and SMTP_PASS; see the Secret at the end
+                optional: true
           readinessProbe:
             httpGet: { path: /healthz, port: 8731 }
           livenessProbe:
@@ -72,5 +83,19 @@ spec:
   ports:
     - port: 80
       targetPort: 8731
+# SMTP login for account emails. Create it yourself rather than committing real values, e.g.
+#   kubectl -n khaos-inc create secret generic khaos-inc-smtp --from-literal=SMTP_USER=... --from-literal=SMTP_PASS=...
+# or fill in and apply:
+# ---
+# apiVersion: v1
+# kind: Secret
+# metadata:
+#   name: khaos-inc-smtp
+#   namespace: khaos-inc
+# type: Opaque
+# stringData:
+#   SMTP_USER: "mailer@example.com"
+#   SMTP_PASS: "change-me"
+#
 # Cloudflare Tunnel: point an ingress rule at http://khaos-inc.khaos-inc.svc.cluster.local:80.
 # The server sends an SSE heartbeat every 20 s, well inside Cloudflare's 100 s idle limit.

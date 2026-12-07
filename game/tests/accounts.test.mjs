@@ -63,7 +63,7 @@ test('register, then sign in on a second browser: games follow, both browsers st
   const a = new Browser(), user = uniq('vex');
   const g = await a.create({ name: 'Before signup' });
   const me = await a.register(user);
-  assert.deepEqual(me, { signedIn: true, username: user, email: `${user}@example.com`, emailVerified: false });
+  assert.deepEqual(me, { signedIn: true, username: user, email: `${user}@example.com`, emailVerified: false, mail: 'log' });
   assert.deepEqual((await a.mine()).map((x) => x.id), [g.gameId], 'anonymous game moved into the account');
 
   const b = new Browser();

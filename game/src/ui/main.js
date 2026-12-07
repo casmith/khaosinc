@@ -13,7 +13,7 @@ import { api, Session, playerName, setPlayerName, playerFace, setPlayerFace, sea
 import { cityMap, gearIcon, venueIcon, venueMark, VENUE_MARKS, skyline, sfx, toggleSound, soundOn, DRONE_ICON } from './art.js';
 import { watchFights, demoFight } from './battle.js';
 import { createSaves, exportFile } from './saves.js';
-import { account, refreshAccount, accountChip, openAccount } from './account.js';
+import { account, refreshAccount, accountChip, openAccount, openReset, verifyEmail } from './account.js';
 import { music, start as startMusic, next as nextTrack, prev as prevTrack, setEnabled as setMusic, setVolume, trackLabel } from './music.js';
 
 // Crew portraits are 120×120 pixel art from tools/crew-portraits/make-crew-portraits.mjs; 60 and 120 keep them crisp.
@@ -131,13 +131,14 @@ function renderSetup() {
 }
 
 // ---------------- account ----------------
+const accountOpts = () => ({
+  toast,
+  clearLocalSaves: () => { for (const sv of saves.list()) saves.remove(sv.id); },
+  // Re-draw whatever screen shows the account (title, lobby, saved games).
+  onChange: () => { if (screen === 'setup') renderSetup(); else if (screen === 'lobby') { render(); refreshLobby(); } else if (screen === 'saves') renderSaves(); },
+});
 function bindAccountChip() {
-  app.querySelector('#acctchip')?.addEventListener('click', () => openAccount({
-    toast,
-    clearLocalSaves: () => { for (const sv of saves.list()) saves.remove(sv.id); },
-    // Re-draw whatever screen shows the account (title, lobby, saved games).
-    onChange: () => { if (screen === 'setup') renderSetup(); else if (screen === 'lobby') { render(); refreshLobby(); } else if (screen === 'saves') renderSaves(); },
-  }));
+  app.querySelector('#acctchip')?.addEventListener('click', () => openAccount(accountOpts()));
 }
 
 // Multiplayer seats show "Boss name (username)" so players can tell who is who; a claimed seat
@@ -936,6 +937,9 @@ function boot() {
   if (location.hash === '#crews') return import('./gallery.js').then((m) => m.openGallery(app));
   if (location.hash === '#battle-demo') { const d = demoFight(); return watchFights(d.recs, { me: 0, players: d.players }).then(() => { history.replaceState(null, '', location.pathname); renderSetup(); }); }
   if (q.get('join')) { lobby.code = q.get('join'); lobby.tab = 'open'; clean(); return openLobby(); }
+  // Links from account emails. The token leaves the address bar straight away.
+  if (q.get('reset')) { const t = q.get('reset'); clean(); renderSetup(); return openReset(t, accountOpts()); }
+  if (q.get('verify')) { const t = q.get('verify'); clean(); renderSetup(); return verifyEmail(t, accountOpts()); }
   renderSetup();
 }
 

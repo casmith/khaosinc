@@ -72,6 +72,7 @@ label.button:hover { border-color: var(--accent); }
 .asection .ahead { width: 100%; display: flex; justify-content: space-between; border: none; background: var(--panel2); text-align: left; }
 .asection.open .ahead { color: var(--accent); }
 .abody { padding: 10px 12px 12px; }
+button.linkish { background: none; border: none; padding: 0; color: var(--accent); text-decoration: underline; font-size: 12px; }
 .devlist { display: flex; flex-direction: column; gap: 6px; }
 .dev { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
 

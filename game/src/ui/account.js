@@ -3,9 +3,10 @@
 // identifies the player, as before.
 import { api, rotateKey } from './net.js';
 
-export const account = { signedIn: false, username: null, email: null, emailVerified: false, reachable: false };
+// mail: 'smtp' (the server sends email) | 'log' (it writes emails to its log) | 'off'
+export const account = { signedIn: false, username: null, email: null, emailVerified: false, mail: 'off', reachable: false };
 
-const BLANK = { signedIn: false, username: null, email: null, emailVerified: false };
+const BLANK = { signedIn: false, username: null, email: null, emailVerified: false, mail: 'off' };
 export async function refreshAccount() {
   try { Object.assign(account, BLANK, await api('GET', 'account'), { reachable: true }); } catch { Object.assign(account, BLANK, { reachable: false }); }
   return account;
@@ -25,19 +26,64 @@ let ctx = null;
 let v = null;   // modal state
 export function openAccount(opts) {
   ctx = opts;
-  v = { tab: 'signin', section: null, error: '', busy: false, devices: null, form: {} };
+  v = { tab: 'signin', section: null, error: '', busy: false, devices: null, form: {}, sent: false };
   draw();
+}
+
+// From the emailed link (?reset=TOKEN): choose a new password, which also signs this browser in.
+export function openReset(token, opts) {
+  ctx = opts;
+  v = { tab: 'reset', token, section: null, error: '', busy: false, devices: null, form: {}, sent: false };
+  draw();
+}
+
+// From the emailed link (?verify=TOKEN).
+export async function verifyEmail(token, { toast, onChange }) {
+  try {
+    const r = await api('POST', 'account/verify', { token });
+    await refreshAccount();
+    toast(`Email confirmed: ${r.email}.`);
+    onChange?.();
+  } catch (e) { toast(e.message, 'bad'); }
 }
 function close() { document.querySelector('.modal-bg.acct')?.remove(); document.removeEventListener('keydown', onKey); v = null; }
 const onKey = (e) => { if (e.key === 'Escape' && v && !v.busy) close(); };
 
 const field = (label, name, type = 'text', extra = '') =>
   `<label class="afield"><span>${label}</span><input name="${name}" type="${type}" value="${esc(v.form[name] ?? '')}" ${extra}></label>`;
+const noMail = () => (account.mail === 'smtp' ? '' : '<p class="dim">This server isn’t set up to send email yet. Whoever runs it can find the link in its log.</p>');
 const errLine = () => (v.error ? `<div class="event bad" style="margin:8px 0">${esc(v.error)}</div>` : '');
 const ago = (t) => { const s = (Date.now() - t) / 1000; return s < 3600 * 2 ? 'within the hour' : s < 86400 * 2 ? `${Math.round(s / 3600)} hours ago` : `${Math.round(s / 86400)} days ago`; };
 
+function resetBody() {
+  return `
+    <h2 style="margin-bottom:10px">Choose a new password</h2>
+    ${errLine()}
+    <form data-form="reset" class="aform">
+      ${field('New password (at least 8 characters)', 'password', 'password', 'autocomplete="new-password" required minlength="8" maxlength="200" autofocus')}
+      <p class="dim">Every browser signed in to your account will be signed out, and this one signed in.</p>
+      <div class="row" style="justify-content:flex-end"><button data-close type="button">Cancel</button><button class="primary" ${v.busy ? 'disabled' : ''}>Set password</button></div>
+    </form>`;
+}
+
+function forgotBody() {
+  return `
+    <h2 style="margin-bottom:10px">Forgot your password?</h2>
+    ${errLine()}
+    ${v.sent ? `<p>If an account uses <b>${esc(v.form.email)}</b>, we've sent it a link to choose a new password. The link works for one hour.</p>
+      ${noMail()}
+      <div class="row" style="justify-content:flex-end"><button class="primary" data-close>Close</button></div>` : `
+    <form data-form="forgot" class="aform">
+      ${field('Your account’s email', 'email', 'email', 'autocomplete="email" required autofocus')}
+      ${noMail()}
+      <div class="row" style="justify-content:flex-end"><button type="button" data-tab="signin">Back</button><button class="primary" ${v.busy ? 'disabled' : ''}>Send reset link</button></div>
+    </form>`}`;
+}
+
 function signedOutBody() {
   const t = v.tab;
+  if (t === 'reset') return resetBody();
+  if (t === 'forgot') return forgotBody();
   return `
     <h2 style="margin-bottom:10px">Your account</h2>
     <p class="dim" style="margin-top:0">Optional. With an account your multiplayer games follow you to any browser you sign in on.</p>
@@ -47,7 +93,7 @@ function signedOutBody() {
       <form data-form="login" class="aform">
         ${field('Username or email', 'login', 'text', 'autocomplete="username" required autofocus')}
         ${field('Password', 'password', 'password', 'autocomplete="current-password" required')}
-        <div class="row" style="justify-content:flex-end"><button data-close type="button">Cancel</button><button class="primary" ${v.busy ? 'disabled' : ''}>Sign in</button></div>
+        <div class="row"><button type="button" class="linkish" data-tab="forgot">Forgot your password?</button><span class="spacer"></span><button data-close type="button">Cancel</button><button class="primary" ${v.busy ? 'disabled' : ''}>Sign in</button></div>
       </form>` : `
       <form data-form="register" class="aform">
         ${field('Username', 'username', 'text', 'autocomplete="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_\\-]{3,20}" title="3–20 letters, digits, - or _" autofocus')}
@@ -71,7 +117,7 @@ function signedInBody() {
   const del = v.form.confirmName ?? '';
   return `
     <h2 style="margin-bottom:6px">${esc(account.username)}</h2>
-    <div class="dim" style="margin-bottom:12px">${esc(account.email)}${account.emailVerified ? '' : ' · not verified yet'}</div>
+    <div class="dim" style="margin-bottom:12px">${esc(account.email)}${account.emailVerified ? ' · verified' : ` · not verified yet <button class="small" data-resend ${v.busy ? 'disabled' : ''}>Send the link again</button>`}</div>
     ${errLine()}
     ${section('username', 'Change username', `
       <form data-form="username" class="aform">
@@ -79,6 +125,14 @@ function signedInBody() {
         ${field('Password', 'password', 'password', 'autocomplete="current-password" required')}
         <p class="dim">Every game you're in shows the new name straight away, and your old name is free for anyone to take. You can rename 3 times a day.</p>
         <div class="row" style="justify-content:flex-end"><button class="primary" ${v.busy ? 'disabled' : ''}>Rename</button></div>
+      </form>`)}
+    ${section('email', 'Change email', `
+      <form data-form="email" class="aform">
+        ${field('New email', 'email', 'email', 'autocomplete="email" required maxlength="254"')}
+        ${field('Password', 'password', 'password', 'autocomplete="current-password" required')}
+        <p class="dim">We'll send a link to the new address. Your account keeps using ${esc(account.email)} until you click it.</p>
+        ${noMail()}
+        <div class="row" style="justify-content:flex-end"><button class="primary" ${v.busy ? 'disabled' : ''}>Send link</button></div>
       </form>`)}
     ${section('password', 'Change password', `
       <form data-form="password" class="aform">
@@ -109,7 +163,7 @@ function draw() {
     document.body.appendChild(wrap);
     document.addEventListener('keydown', onKey);
   }
-  wrap.innerHTML = `<div class="modal acctmodal">${account.signedIn ? signedInBody() : signedOutBody()}</div>`;
+  wrap.innerHTML = `<div class="modal acctmodal">${account.signedIn && v.tab !== 'reset' ? signedInBody() : signedOutBody()}</div>`;
   if (focused) wrap.querySelector(`input[name="${focused}"]`)?.focus();
   bind(wrap);
 }
@@ -129,7 +183,7 @@ async function becomeAnonymous() {
 
 function bind(wrap) {
   wrap.querySelectorAll('[data-close]').forEach((b) => (b.onclick = close));
-  wrap.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { v.tab = b.dataset.tab; v.error = ''; v.form = {}; draw(); }));
+  wrap.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { v.tab = b.dataset.tab; v.error = ''; v.form = {}; v.sent = false; draw(); }));
   wrap.querySelectorAll('[data-section]').forEach((b) => (b.onclick = (e) => {
     e.preventDefault();
     v.section = v.section === b.dataset.section ? null : b.dataset.section; v.error = ''; v.form = {};
@@ -149,6 +203,18 @@ function bind(wrap) {
         Object.assign(account, await api('POST', `account/${kind}`, d));
         ctx.toast(kind === 'login' ? `Signed in as ${account.username}.` : `Welcome, ${account.username}.`);
         close(); ctx.onChange?.();
+      } else if (kind === 'forgot') {
+        await api('POST', 'account/forgot', d);
+        v.form.email = d.email; v.sent = true;
+      } else if (kind === 'reset') {
+        Object.assign(account, await api('POST', 'account/reset', { token: v.token, password: d.password }));
+        close();
+        ctx.toast(`Password set. You're signed in as ${account.username}.`);
+        ctx.onChange?.();
+      } else if (kind === 'email') {
+        await api('POST', 'account/email', d);
+        ctx.toast(`Check ${d.email} for a link to confirm it.`);
+        v.section = null; v.form = {};
       } else if (kind === 'username') {
         Object.assign(account, await api('POST', 'account/username', d));
         ctx.toast(`You're now ${account.username}.`);
@@ -171,6 +237,10 @@ function bind(wrap) {
     await api('POST', `account/devices/${b.dataset.rmdev}/remove`);
     v.devices = (await api('GET', 'account/devices')).devices;
   })));
+  wrap.querySelector('[data-resend]')?.addEventListener('click', () => run(async () => {
+    await api('POST', 'account/resend-verify');
+    ctx.toast(`Sent a new link to ${account.email}.`);
+  }));
   wrap.querySelector('[data-logout-others]')?.addEventListener('click', () => run(async () => {
     await api('POST', 'account/logout-others');
     v.devices = (await api('GET', 'account/devices')).devices;
