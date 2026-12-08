@@ -157,6 +157,21 @@ export function openStore(dataDir) {
       PRIMARY KEY (account_id, achievement, tier)
     );
     CREATE INDEX IF NOT EXISTS achievements_result ON achievements(result_id);
+    -- Games played in the browser (solo and hotseat), counted anonymously: no player key, account
+    -- or address, just the settings. ref is a hash of the game's seed and settings, so a game is
+    -- counted once however often its page is reloaded.
+    CREATE TABLE IF NOT EXISTS plays (
+      kind TEXT NOT NULL,              -- start | finish
+      ref TEXT NOT NULL,
+      mode TEXT NOT NULL,              -- solo | hotseat
+      scenario TEXT NOT NULL,
+      time_limit INTEGER NOT NULL,
+      difficulty INTEGER NOT NULL,
+      weeks INTEGER,
+      at INTEGER NOT NULL,
+      PRIMARY KEY (kind, ref)
+    );
+    CREATE INDEX IF NOT EXISTS plays_at ON plays(kind, at);
     CREATE TABLE IF NOT EXISTS auth_tokens (
       token_hash TEXT PRIMARY KEY,
       account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,

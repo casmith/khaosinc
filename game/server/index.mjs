@@ -1,7 +1,8 @@
 // Khaos, Inc. server: static files + multiplayer API. No dependencies.
 //   node server/index.mjs
 // Env: PORT (8731), HOST (0.0.0.0), DATA_DIR (./data), MUSIC_DIR (./music), BASE_PATH (''), TRUST_PROXY (0),
-//      PUBLIC_URL (for emailed links), SMTP_HOST / SMTP_PORT / SMTP_SECURE / SMTP_USER / SMTP_PASS / MAIL_FROM
+//      PUBLIC_URL (for emailed links), SMTP_HOST / SMTP_PORT / SMTP_SECURE / SMTP_USER / SMTP_PASS / MAIL_FROM,
+//      ADMIN_USERS (comma-separated usernames who can see /admin)
 import { createServer } from 'node:http';
 import { createReadStream, statSync, existsSync, realpathSync, readFileSync } from 'node:fs';
 import { join, resolve, extname, sep } from 'node:path';
@@ -13,6 +14,7 @@ import { createMailer } from './mail.mjs';
 import { Saves } from './saves.mjs';
 import { Results } from './results.mjs';
 import { buildProfile, achievementList } from './profile.mjs';
+import { Stats } from './stats.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const PORT = +(process.env.PORT || 8731);
@@ -33,13 +35,15 @@ const PUBLIC_URL = (process.env.PUBLIC_URL || `http://localhost:${PORT}${BASE_PA
 const mailer = createMailer(process.env, log);
 if (mailer.mode === 'smtp' && !process.env.PUBLIC_URL) log('warning: SMTP is set up but PUBLIC_URL is not; emailed links will point at', PUBLIC_URL);
 if (mailer.mode === 'log') log('email not set up (SMTP_HOST and MAIL_FROM): account emails (verification, password reset) are written to this log instead of sent');
-const accounts = new Accounts(store, rooms, log, { mailer, publicUrl: PUBLIC_URL });
+const ADMIN_USERS = new Set(String(process.env.ADMIN_USERS || '').split(',').map((u) => u.trim().toLowerCase()).filter(Boolean));
+const accounts = new Accounts(store, rooms, log, { mailer, publicUrl: PUBLIC_URL, admins: ADMIN_USERS });
 const saves = new Saves(store);
 accounts.saves = saves;   // account deletion removes them
 const results = new Results(store, log, { accountOf: accounts.accountIdOf });
 rooms.results = results;
 results.drain();          // replays left waiting by a restart
 results.awardAll();       // achievements: the list or thresholds may have changed
+const stats = new Stats(store);
 setInterval(() => { accounts.pruneTokens(); saves.prune(); }, 86400e3).unref();
 
 const MIME = {
@@ -184,6 +188,25 @@ async function api(req, res, url) {
     const achievements = offset ? null
       : achievementList(rows, store.s.accountAchievements.all(acct.id), store.s.achievementCounts.all(), store.s.countPlayers.get().n);
     return json(res, 200, buildProfile(acct, rows, usernameOf, { offset, achievements }));
+  }
+  // Player list, leaderboard and statistics (public); the admin view (ADMIN_USERS only).
+  if (method === 'GET' && path === '/players') {
+    if (!allow(`board:${ip}`, 120, 60)) throw new HttpError(429, 'Slow down');
+    const offset = Math.max(0, Math.min(100000, parseInt(url.searchParams.get('offset'), 10) || 0));
+    return json(res, 200, stats.leaderboard({ sort: url.searchParams.get('sort') || 'wins', q: url.searchParams.get('q') || '', offset }));
+  }
+  if (method === 'GET' && path === '/stats') {
+    if (!allow(`board:${ip}`, 120, 60)) throw new HttpError(429, 'Slow down');
+    return json(res, 200, stats.publicStats());
+  }
+  if (method === 'POST' && path === '/plays') {
+    if (!allow(`plays:${ip}`, 30, 30)) return json(res, 200, { ok: false });   // counting is best-effort
+    return json(res, 200, { ok: stats.recordPlay(body) });
+  }
+  if (method === 'GET' && path === '/admin') {
+    const a = accounts.requireAccount(playerKeyHash(req));
+    if (!accounts.isAdmin(a)) throw new HttpError(403, 'Admins only');
+    return json(res, 200, { ...stats.publicStats(), admin: stats.adminStats({ rooms, mail: mailer.mode }) });
   }
   if (method === 'GET' && (m0 = /^\/results\/mp\/([A-Za-z0-9_-]{6,20})$/.exec(path))) {
     const a = accounts.requireAccount(playerKeyHash(req));
@@ -360,6 +383,7 @@ const server = createServer(async (req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'Method not allowed' });
     // Profile pages are the app's own page, with a <base> so its relative links still reach the root.
     if (/^\/u\/[^/]+\/?$/.test(url.pathname)) return serveProfilePage(req, res, url.pathname.endsWith('/') ? '../../' : '../');
+    if (/^\/(players|stats|admin)\/?$/.test(url.pathname)) return serveProfilePage(req, res, url.pathname.endsWith('/') ? '../' : './');
     const file = staticPath(url.pathname);
     if (!file) return json(res, 404, { error: 'Not found' });
     return serveFile(req, res, file);

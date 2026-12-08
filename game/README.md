@@ -31,9 +31,20 @@ Hotseat games, and games started before profiles existed, don't count.
 Profiles also show 55 achievements (some tiered Bronze/Silver/Gold, a few hidden until earned),
 defined in `src/engine/achievements.js`; changing a threshold there re-awards on the next start.
 
+`/players` is the leaderboard: every player with a finished game, sortable by wins, win rate (from 5
+games), achievements, games or last played, with a search. `/stats` shows what's being played:
+games finished per day, online games running, popular scenarios, rivals and lengths, how players do
+against each rival, and the most common and rarest achievements. Browser games (solo and hotseat)
+are counted for it anonymously when they start and finish: only the settings and the game's seed
+(so a reload doesn't count twice) are sent, never the player key or account. `/admin` adds every
+account with its email, sign-up and last-seen times, open online games, sign-ups by week and solo
+games that failed the replay check; it's for the usernames in `ADMIN_USERS` (comma-separated). An
+admin can't rename away from that name, since whoever took it next would be an admin.
+
 Settings come from environment variables: `PORT` (8731), `HOST` (0.0.0.0), `DATA_DIR` (./data),
 `MUSIC_DIR` (./music), `BASE_PATH` (serve under a sub-path, e.g. `/khaos`), `TRUST_PROXY`
-(set to 1 behind a reverse proxy or Cloudflare Tunnel so rate limits see real client IPs).
+(set to 1 behind a reverse proxy or Cloudflare Tunnel so rate limits see real client IPs),
+`ADMIN_USERS` (usernames who can open `/admin`).
 
 Account emails (verification, password reset, email-change and deletion notices) need SMTP:
 `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_SECURE` (`starttls`, `tls` for port 465, or `none`),

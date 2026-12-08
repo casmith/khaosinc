@@ -100,6 +100,8 @@ function renderSetup() {
       <button id="mp">Multiplayer</button>
       ${saved.length ? h`<button id="continue" title="${esc(saveTitle(saved[0]))}">Continue</button><button id="saves">Saved games (${saved.length})</button>` : ''}
       <span class="spacer"></span>
+      <a class="button" href="players" title="Leaderboard and every player's profile">Players</a>
+      <a class="button" href="stats" title="Games being played">Stats</a>
       <button id="howto">Help</button>
     </div>
   </div>`;
@@ -123,6 +125,7 @@ function renderSetup() {
     startMusic();
     const humans = bosses.slice(0, setup.humans);
     local = newGame({ ...setup, names: humans.map((b, i) => bossName(i)), faces: humans.map((b) => b.face), seed: (Math.random() * 2 ** 31) | 0, record: true });
+    countPlay('start', local);
     recordNote = ''; claimOffer = null;
     ui = { sel: local.players[0].home, me: 0, modal: null, expanded: {}, tab: 'sector' };
     showLocal(0);
@@ -178,7 +181,7 @@ function saveLocal() {
     return false;
   }
   const pushed = account.signedIn && entry.acct === account.id ? pushSave(entry.id) : null;
-  if (local.over) noteSoloRecord(entry, pushed);
+  if (local.over) { noteSoloRecord(entry, pushed); countPlay('finish', local); }
   return true;
 }
 
@@ -188,6 +191,15 @@ async function pushSave(id) {
   else if (r === 'deleted') { saves.setFlags(id, { acct: null, synced: false, localOnly: true }); toast('This game was deleted from your account on another browser. It is now saved only on this browser.', 'bad'); }
   else if (r === 'limit') toast('Your account is full (100 saved games), so this one is saved only on this browser.', 'bad');
   return r;
+}
+
+// Browser games are counted anonymously for the server's statistics: only the settings and the
+// seed (so reloading a game doesn't count it twice) are sent, never the player key or account.
+function countPlay(kind, g) {
+  const st = g?.setup;
+  if (!st || !account.reachable) return;
+  fetch('api/plays', { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+    body: JSON.stringify({ kind, mode: st.humans > 1 ? 'hotseat' : 'solo', seed: st.seed, scenario: st.scenario, timeLimit: st.timeLimit, difficulty: st.difficulty, weeks: kind === 'finish' ? g.turn - 1 : undefined }) }).catch(() => {});
 }
 
 // ---------------- finished games on the profile ----------------
@@ -1153,6 +1165,8 @@ function boot() {
   const q = new URLSearchParams(location.search);
   const prof = /\/u\/([^/]+)\/?$/.exec(location.pathname);
   if (prof) { screen = 'profile'; return import('./profile.js').then((m) => m.openProfile(app, decodeURIComponent(prof[1]))); }
+  const listPage = /\/(players|stats|admin)\/?$/.exec(location.pathname);
+  if (listPage) { screen = 'profile'; return import('./players.js').then((m) => m.openPlayers(app, listPage[1])); }
   const clean = () => history.replaceState(null, '', location.pathname);
   if (q.get('game') && q.get('token')) {
     const id = q.get('game');

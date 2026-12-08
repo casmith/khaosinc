@@ -4,9 +4,9 @@
 import { api, rotateKey } from './net.js';
 
 // mail: 'smtp' (the server sends email) | 'log' (it writes emails to its log) | 'off'
-export const account = { signedIn: false, username: null, email: null, emailVerified: false, mail: 'off', reachable: false };
+export const account = { signedIn: false, username: null, email: null, emailVerified: false, mail: 'off', admin: false, reachable: false };
 
-const BLANK = { signedIn: false, username: null, email: null, emailVerified: false, mail: 'off' };
+const BLANK = { signedIn: false, username: null, email: null, emailVerified: false, mail: 'off', admin: false };
 export async function refreshAccount() {
   try { Object.assign(account, BLANK, await api('GET', 'account'), { reachable: true }); } catch { Object.assign(account, BLANK, { reachable: false }); }
   return account;
@@ -151,7 +151,7 @@ function signedInBody() {
         <label class="check"><input type="checkbox" name="wipeLocal" ${v.form.wipeLocal === false ? '' : 'checked'}> Also delete the saved games on this browser</label>
         <div class="row" style="justify-content:flex-end"><button type="button" data-section="delete">Keep my account</button><button class="danger" ${v.busy || del !== account.username ? 'disabled' : ''}>Delete account</button></div>
       </form>`)}
-    <div class="row" style="margin-top:14px"><button data-logout>Sign out</button><span class="spacer"></span><button class="primary" data-close>Close</button></div>`;
+    <div class="row" style="margin-top:14px"><button data-logout>Sign out</button><span class="spacer"></span>${account.admin ? '<a class="button" href="admin">Admin</a>' : ''}<button class="primary" data-close>Close</button></div>`;
 }
 
 function draw() {
