@@ -12,7 +12,7 @@ import { Accounts } from './accounts.mjs';
 import { createMailer } from './mail.mjs';
 import { Saves } from './saves.mjs';
 import { Results } from './results.mjs';
-import { buildProfile } from './profile.mjs';
+import { buildProfile, achievementList } from './profile.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const PORT = +(process.env.PORT || 8731);
@@ -39,6 +39,7 @@ accounts.saves = saves;   // account deletion removes them
 const results = new Results(store, log, { accountOf: accounts.accountIdOf });
 rooms.results = results;
 results.drain();          // replays left waiting by a restart
+results.awardAll();       // achievements: the list or thresholds may have changed
 setInterval(() => { accounts.pruneTokens(); saves.prune(); }, 86400e3).unref();
 
 const MIME = {
@@ -178,7 +179,15 @@ async function api(req, res, url) {
     if (!acct) throw new HttpError(404, 'No player with that name');
     const offset = Math.max(0, Math.min(10000, parseInt(url.searchParams.get('offset'), 10) || 0));
     const usernameOf = (id) => store.s.accountById.get(id)?.username ?? null;
-    return json(res, 200, buildProfile(acct, results.forAccount(acct.id), usernameOf, { offset }));
+    const rows = results.forAccount(acct.id);
+    // the achievement list only comes with the first page
+    const achievements = offset ? null
+      : achievementList(rows, store.s.accountAchievements.all(acct.id), store.s.achievementCounts.all(), store.s.countPlayers.get().n);
+    return json(res, 200, buildProfile(acct, rows, usernameOf, { offset, achievements }));
+  }
+  if (method === 'GET' && (m0 = /^\/results\/mp\/([A-Za-z0-9_-]{6,20})$/.exec(path))) {
+    const a = accounts.requireAccount(playerKeyHash(req));
+    return json(res, 200, results.multiStatus(a.id, m0[1]));
   }
   if (method === 'GET' && (m0 = /^\/results\/solo\/([A-Za-z0-9_-]{8,32})$/.exec(path))) {
     const a = accounts.requireAccount(playerKeyHash(req));

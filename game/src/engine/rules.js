@@ -7,7 +7,7 @@ import { roll, chance, pick, shuffle } from './rng.js';
 // Bump whenever a change alters how turns resolve (rules, tuning, AI, random draws): the server
 // replays finished solo games to check them, and a game recorded under another version can't be
 // replayed. tests/replay.test.mjs fails until this is bumped after such a change.
-export const ENGINE_VERSION = 2;
+export const ENGINE_VERSION = 3;
 
 // Every balance knob in one place.
 export const TUNING = {
@@ -165,6 +165,12 @@ function trackPeaks(game) {
     peak(pl, 'peakDistricts', owned.length);
     peak(pl, 'peakCash', pl.cash);
     peak(pl, 'peakSupport', owned.reduce((s, d) => s + districtSupport(game, d.id), 0));
+    if (pl.stats.minCash === undefined || pl.cash < pl.stats.minCash) pl.stats.minCash = pl.cash;
+    // Den of Vice: a casino, a fight barge and a dive bar working for you at once.
+    if (!pl.stats.denOfVice) {
+      const types = new Set(owned.flatMap((d) => d.venues.filter((v) => v.owned).map((v) => v.type)));
+      if (['casino', 'arena', 'dive'].every((t) => types.has(t))) pl.stats.denOfVice = 1;
+    }
   }
 }
 
@@ -453,9 +459,10 @@ function runInstant(game, c) {
     case 'payoff':
       if (pl.cash < TUNING.payoffCost) { ev(game, c.owner, `${crewLabel(c)} couldn't afford the payoff.`, c.district); break; }
       addCash(game, c.owner, -TUNING.payoffCost);
+      bump(pl, 'payoffs');
       d.tolAdj += TUNING.payoffAmount;
       break;
-    case 'tipoff': d.tolAdj -= TUNING.tipoffAmount; break;
+    case 'tipoff': d.tolAdj -= TUNING.tipoffAmount; bump(pl, 'tipoffs'); break;
     case 'leanon': {
       const v = d.venues[o.target];
       if (d.owner !== c.owner || !v || v.owned) { c.order = null; break; }
@@ -463,6 +470,7 @@ function runInstant(game, c) {
       v.resist = Math.max(0, v.resist - push);
       if (v.resist === 0) {
         v.owned = true;
+        bump(pl, 'venuesTurned');
         if (o.continuous) c.order = null;
         ev(game, c.owner, `${VENUE_BY_ID[v.type].name} in ${districtName(d.id)} now works for you.`, d.id, 'good');
       }
@@ -475,6 +483,7 @@ function runInstant(game, c) {
       pl.study[g.id] = (pl.study[g.id] ?? studyCost(g)) - pts;
       if (pl.study[g.id] <= 0) {
         pl.known[g.id] = true; delete pl.study[g.id];
+        bump(pl, 'studied');
         for (const other of game.crews) if (other.owner === c.owner && other.order?.kind === 'study' && other.order.target === g.id) other.order = null;
         ev(game, c.owner, `Research complete: ${g.name}.`, null, 'good');
       }
@@ -522,6 +531,7 @@ function runCombat(game, attackers) {
     const rec = record(a.district);
     if (t.hiding && roll(game, 20) < effective(game, t).stealth + 14 - effective(game, a).perception) {
       rec.hits.push({ from: a.id, to: t.id, dmg: 0, evaded: true });
+      bump(game.players[t.owner], 'dodges');
       continue;
     }
     const dmg = strike(game, a, t);
@@ -588,12 +598,14 @@ function runTransaction(game, c) {
     const price = gearPrice(game, g.id, c.district, c.owner);
     if (pl.cash < price) { ev(game, c.owner, `Not enough cash for ${g.name}.`, c.district); return; }
     addCash(game, c.owner, -price);
+    bump(pl, 'gearBought');
     c.gear[SLOT_OF[g.type]] = g.id;
   } else if (o.kind === 'fence') {
     const id = c.gear[o.target];
     if (!id) return;
     c.gear[o.target] = null;
     addCash(game, c.owner, Math.floor(GEAR_BY_ID[id].price / 2));
+    bump(pl, 'fenced');
   } else if (o.kind === 'handoff') {
     const { to, slots } = o.target || {};
     const r = game.crews.find((x) => x.id === to);
@@ -628,6 +640,8 @@ function rollHustle(game, hustlers, tolerance) {
     for (const p of present) ev(game, p, `Raid in ${districtName(d.id)}! Heat ${d.heat} beat tolerance ${tolerance[d.id]}. No take.`, d.id, 'bad');
     if (d.raids.length < TUNING.raidsToLose - 1) { d.raids.push(game.turn); continue; }
     const prev = d.owner;
+    // A rival's district locked down by your crews' heat.
+    if (prev !== null) for (const p of Object.keys(take)) if (+p !== prev) bump(game.players[+p], 'lockdowns');
     if (prev !== null) { loseDistrict(game, d); bump(game.players[prev], 'districtsLost'); ev(game, prev, `Too many raids: you lost ${districtName(d.id)}.`, d.id, 'bad'); }
     d.raids = Array(TUNING.raidsToLose - 1).fill(game.turn);
     d.cops += TUNING.copsMinTurns + roll(game, TUNING.copsMaxTurns - TUNING.copsMinTurns + 1) - 1;
@@ -728,6 +742,7 @@ function runHires(game, pl) {
     }
     addCash(game, pl.id, -def.cost);
     bump(pl, 'hired');
+    if (!(pl.stats.crewTypes ||= []).includes(def.id)) pl.stats.crewTypes.push(def.id);
     spawnCrew(game, pl.id, def.id, h.district, TUNING.hireForceMin + roll(game, TUNING.hireForceMax - TUNING.hireForceMin + 1) - 1);
     ev(game, pl.id, `${def.name} joined you in ${districtName(h.district)}.`, h.district, 'good');
     hired.push(h.slot);

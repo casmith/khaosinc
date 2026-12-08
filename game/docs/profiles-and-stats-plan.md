@@ -241,6 +241,52 @@ player's earlier results. For example:
   generous now.
 - Hidden or secret achievements and rarity ("12% of players") come cheaply from the same table.
 
+### As built (phase 4)
+
+- **Definitions:** 55 achievements in `src/engine/achievements.js`, shared by the server and the
+  profile page, in eight groups: milestones, difficulty, scenarios, how you won, feats,
+  multiplayer, tradecraft, and losing with style.
+- **Tiers:** 12 are tiered (Bronze, Silver, Gold). A tier is earned when a value reaches its
+  threshold. The value is either the best single game (`scope: 'game'`) or a career total
+  (`scope: 'career'`).
+- **Hidden:** the losing-with-style four and High Tide show as "???" until earned. The API sends
+  nothing about them until then.
+- **New counters (engine version 3):** gear bought and fenced, techs researched, payoffs,
+  tip-offs, venues turned by leaning on them, attacks dodged while laying low, rival districts
+  locked down, the lowest cash at the end of a week, the crew types hired, and whether a casino,
+  fight barge and dive bar worked for the player at once.
+- **Awarding:** `Results.award` re-runs every check over the account's whole history after each new
+  result, and again for every account at startup. So changing a threshold or adding an achievement
+  awards it to everyone who already qualifies. Each achievement keeps the result that first earned
+  it. If that result is removed (a multiplayer rollback), the achievement goes with it and is
+  re-awarded from whatever still qualifies.
+- **Hotseat:** no achievements, since hotseat games never become results.
+- **Thresholds:** set from AI-vs-AI simulations at Kingpin, re-checked after the heat and raid rules (#7). The AI never fences, pays off or tips
+  off, rarely eliminates anyone, and never finished Forty or Last Boss Standing in 300+ weeks, so
+  those thresholds are judgment calls:
+
+  | Achievement | Thresholds | AI reference |
+  |---|---|---|
+  | Big Fish (one game) | $2,500 / $10,000 / $25,000 | 1-year winners ~$1,400; 4-year winners ~$14,900, max $18.5k |
+  | Sprawl (one game) | 16 / 24 / 32 districts | max 29 in any game |
+  | Body Count (one game) | 25 / 75 / 150 kills | 1 year ~14; 4 years ~155 |
+  | Gear Head (one game) | 50 / 150 / 300 | 1 year ~61; 4 years ~250 |
+  | Bookworm (one game) | 10 / 20 / all 24 techs | 1 year ~17 |
+  | Ghost (one game) | 10 / 40 / 100 dodges | 1 year ~5; 4 years ~70 |
+  | Collector (career) | 30 / 60 / all 89 crew types | 72-88 within one long game |
+  | Pawn Shop, Snitch, Grease (career) | 10 / 50 / 200 | AI never does these |
+  | Heavy (career) | 25 / 150 / 500 venues | ~23 per AI year |
+  | Lockdown (career) | 1 / 5 / 20 | 0-8 per AI game |
+  | Crew Boss (career wins) | 10 / 25 / 50 | |
+  | Seasoned (career weeks) | 52 / 208 / 1,000 | |
+  | Flash Flood / Short Reign | Forty within 52 weeks / Last Boss Standing within 104 | AI never finishes either |
+  | Skeleton Crew | win having hired 5 or fewer | AI hires ~30 a year |
+
+- **Rarity:** the share of players with at least one finished game who hold the achievement (or
+  that tier). It's shown on each badge.
+- **End-of-game note:** it names anything the game just earned. Solo uses
+  `GET /api/results/solo/:saveId`; multiplayer uses `GET /api/results/mp/:gameId`.
+
 ## 6. Phases
 
 1. **Engine:** `game.setup`, `game.orderLog` and `tally`. Recorded in solo and multiplayer. Old

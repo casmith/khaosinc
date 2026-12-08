@@ -121,6 +121,7 @@ function renderSetup() {
     startMusic();
     const humans = bosses.slice(0, setup.humans);
     local = newGame({ ...setup, names: humans.map((b, i) => bossName(i)), faces: humans.map((b) => b.face), seed: (Math.random() * 2 ** 31) | 0, record: true });
+    recordNote = '';
     ui = { sel: local.players[0].home, me: 0, modal: null, expanded: {}, tab: 'sector' };
     showLocal(0);
     render();
@@ -206,16 +207,23 @@ async function noteSoloRecord(entry, pushed) {
   for (let i = 0; i < 12; i++) {
     let r;
     try { r = await api('GET', `results/solo/${encodeURIComponent(entry.id)}`); } catch { break; }
-    if (r.status === 'recorded') return setRecordNote('Added to your profile.');
+    if (r.status === 'recorded') return setRecordNote(addedNote(r.achievements));
     if (r.status === 'duplicate') return setRecordNote('This game is already on your profile.');
     if (r.status === 'rejected') return setRecordNote(r.message || "This game couldn't be checked, so it isn't on your profile.");
     await new Promise((ok) => setTimeout(ok, 1500));
   }
   setRecordNote('Still checking; it will appear on your profile shortly.');
 }
+const addedNote = (list) => (list?.length ? `Added to your profile. New achievement${list.length === 1 ? '' : 's'}: ${list.map((a) => a.name).join(', ')}.` : 'Added to your profile.');
 function multiRecordNote() {
   if (net?.meta?.settings?.imported) return "Imported games don't count toward profiles.";
   return seatUser(ui.me) ? 'Added to your profile.' : "Played as a guest, so this game isn't on a profile.";
+}
+// When a multiplayer game ends: what the result earned (the server recorded it as the turn resolved).
+async function noteMultiRecord() {
+  setRecordNote(multiRecordNote());
+  if (!net?.meta?.id || !account.signedIn || !seatUser(ui.me) || net.meta.settings?.imported) return;
+  try { const r = await api('GET', `results/mp/${encodeURIComponent(net.meta.id)}`); if (r.status === 'recorded') setRecordNote(addedNote(r.achievements)); } catch {}
 }
 
 // A game whose newest copy is on the server is downloaded first.
@@ -233,6 +241,7 @@ async function continueSave(id) {
   if (!g) { toast("That saved game couldn't be opened.", 'bad'); return renderSaves(); }
   startMusic();
   local = g;
+  recordNote = '';
   const first = firstLocalHuman();
   ui = { sel: local.players[first].home, me: first, modal: null, expanded: {}, tab: 'sector' };
   showLocal(first); render();
@@ -1004,7 +1013,7 @@ function renderEndgame() {
     <table style="width:100%;font-size:12px;margin-bottom:12px"><tr class="dim"><td>Boss</td><td>Score</td><td>Earned</td><td>Spent</td><td>Damage</td><td>Losses</td><td>Takeovers</td></tr>
     ${ranked.map((p) => `<tr><td style="color:${p.color}">${bossFace(p, 22)} ${bossLabel(p)}</td><td>${score(game, p.id)}</td><td>${p.stats.earned}</td><td>${p.stats.spent}</td><td>${p.stats.damage}</td><td>${p.stats.casualties}</td><td>${p.stats.takeovers}</td></tr>`).join('')}
     </table>
-    <p class="dim recordnote">${esc(net ? multiRecordNote() : recordNote)}</p>`;
+    <p class="dim recordnote">${esc(recordNote || (net ? multiRecordNote() : ''))}</p>`;
 }
 
 
@@ -1326,6 +1335,7 @@ async function openMine(id) {
 
 // ---------------- session ----------------
 async function openNet(gameId, token) {
+  recordNote = '';
   clearInterval(lobby.poll);
   net?.session.close();
   const session = new Session(gameId, token, null, {
@@ -1398,7 +1408,7 @@ async function doRefreshNet() {
     if (prevTurn && game.turn !== prevTurn) {
       if (game.turn > prevTurn) { ui.modal = null; results = true; }
       else toast(`The host rolled the game back to ${turnDate(game.turn)}.`);
-    } else if (game.over && prevStatus && prevStatus !== 'over' && !ui.watching) ui.modal = 'report';
+    } else if (game.over && prevStatus && prevStatus !== 'over' && !ui.watching) { ui.modal = 'report'; noteMultiRecord(); }
   }
   // Paused games close the stream; reconnect once the game is live again.
   if (status !== 'paused' && !net.session.es) net.session.connect();

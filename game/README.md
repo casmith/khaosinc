@@ -28,6 +28,8 @@ scenario, career totals, and recent games with standings and a chart of places w
 Multiplayer results are recorded by the server. A finished solo game counts once the server replays
 it from its setup and recorded orders and gets the same ending, so solo records can't be edited.
 Hotseat games, and games started before profiles existed, don't count.
+Profiles also show 55 achievements (some tiered Bronze/Silver/Gold, a few hidden until earned),
+defined in `src/engine/achievements.js`; changing a threshold there re-awards on the next start.
 
 Settings come from environment variables: `PORT` (8731), `HOST` (0.0.0.0), `DATA_DIR` (./data),
 `MUSIC_DIR` (./music), `BASE_PATH` (serve under a sub-path, e.g. `/khaos`), `TRUST_PROXY`
