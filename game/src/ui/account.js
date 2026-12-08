@@ -21,12 +21,13 @@ export function accountChip() {
     : '<button id="acctchip" class="acctchip">Sign in</button>';
 }
 
-// opts: { toast(msg, kind), onChange(), clearLocalSaves(), onSignedOut({ deleted }) }
+// opts: { toast(msg, kind), onChange(), clearLocalSaves(), onSignedOut({ deleted }),
+//   tab ('signin' | 'create'), intro (text in place of the usual one), onSignedIn() (before onChange) }
 let ctx = null;
 let v = null;   // modal state
 export function openAccount(opts) {
   ctx = opts;
-  v = { tab: 'signin', section: null, error: '', busy: false, devices: null, form: {}, sent: false };
+  v = { tab: opts.tab || 'signin', section: null, error: '', busy: false, devices: null, form: {}, sent: false };
   draw();
 }
 
@@ -86,7 +87,7 @@ function signedOutBody() {
   if (t === 'forgot') return forgotBody();
   return `
     <h2 style="margin-bottom:10px">Your account</h2>
-    <p class="dim" style="margin-top:0">Optional. With an account your multiplayer games follow you to any browser you sign in on.</p>
+    <p class="${ctx.intro ? '' : 'dim'}" style="margin-top:0">${ctx.intro ? esc(ctx.intro) : 'Optional. With an account your multiplayer games follow you to any browser you sign in on.'}</p>
     <div class="tabs"><button data-tab="signin" class="${t === 'signin' ? 'on' : ''}">Sign in</button><button data-tab="create" class="${t === 'create' ? 'on' : ''}">Create account</button></div>
     ${errLine()}
     ${t === 'signin' ? `
@@ -203,7 +204,9 @@ function bind(wrap) {
       if (kind === 'login' || kind === 'register') {
         Object.assign(account, await api('POST', `account/${kind}`, d));
         ctx.toast(kind === 'login' ? `Signed in as ${account.username}.` : `Welcome, ${account.username}.`);
-        close(); ctx.onChange?.();
+        const c = ctx;
+        close();
+        Promise.resolve(c.onSignedIn?.()).catch(() => {}).finally(() => c.onChange?.());
       } else if (kind === 'forgot') {
         await api('POST', 'account/forgot', d);
         v.form.email = d.email; v.sent = true;

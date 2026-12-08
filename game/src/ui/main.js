@@ -15,6 +15,8 @@ import { watchFights, demoFight } from './battle.js';
 import { createSaves, exportFile } from './saves.js';
 import { createSync } from './sync.js';
 import { account, refreshAccount, accountChip, openAccount, openReset, verifyEmail } from './account.js';
+import { wouldEarn } from '../engine/results.js';
+import { BY_ID as ACH_BY_ID, TIERS } from '../engine/achievements.js';
 import { music, start as startMusic, next as nextTrack, prev as prevTrack, setEnabled as setMusic, setVolume, trackLabel } from './music.js';
 
 // Crew portraits are 120×120 pixel art from tools/crew-portraits/make-crew-portraits.mjs; 60 and 120 keep them crisp.
@@ -121,7 +123,7 @@ function renderSetup() {
     startMusic();
     const humans = bosses.slice(0, setup.humans);
     local = newGame({ ...setup, names: humans.map((b, i) => bossName(i)), faces: humans.map((b) => b.face), seed: (Math.random() * 2 ** 31) | 0, record: true });
-    recordNote = '';
+    recordNote = ''; claimOffer = null;
     ui = { sel: local.players[0].home, me: 0, modal: null, expanded: {}, tab: 'sector' };
     showLocal(0);
     render();
@@ -192,15 +194,52 @@ async function pushSave(id) {
 // A line on the final report saying whether the game went on the player's profile. Solo games
 // count once the server has replayed them, which takes a moment after the upload.
 let recordNote = '';
-function setRecordNote(text) {
+// A guest's finished game: what it would have earned, and a way to sign up and keep it.
+// { kind: 'solo', id: save id } | { kind: 'multi' }, plus earned: [{ id, tier }]
+let claimOffer = null;
+function setRecordNote(text, offer = null) {
   recordNote = text;
-  const el = document.querySelector('.recordnote');
-  if (el) el.textContent = text;
+  claimOffer = offer;
+  const el = document.querySelector('.recordbox');
+  if (el) el.innerHTML = recordHtml();
+}
+const achName = (a) => ACH_BY_ID[a.id].name + (a.tier ? ` (${TIERS[a.tier - 1]})` : '');
+function recordHtml() {
+  const note = recordNote || (net ? multiRecordNote() : '');
+  if (!claimOffer) return h`<p class="dim recordnote">${esc(note)}</p>`;
+  const list = claimOffer.earned;
+  return h`<div class="claim">
+    <p class="recordnote" style="margin:0 0 8px">${list.length
+      ? `This game would have earned ${list.length === 1 ? 'an achievement' : `${list.length} achievements`}: <b>${esc(list.map(achName).join(', '))}</b>.`
+      : 'Played as a guest, so this game isn\'t on a profile.'}</p>
+    <div class="row"><button class="primary small" data-claim="create">Create an account to keep it</button><button class="linkish" data-claim="signin">or sign in</button></div>
+  </div>`;
+}
+document.addEventListener('click', (e) => { const b = e.target.closest?.('[data-claim]'); if (b && claimOffer) claimGame(b.dataset.claim); });
+
+// Sign up (or in) from the final report: this game goes into the account straight away (clicking
+// the button is the player's say-so for this one game), then gets the usual note.
+function claimGame(tab) {
+  const offer = claimOffer;
+  openAccount({
+    ...accountOpts(), tab,
+    intro: offer.earned.length ? 'Create an account to keep this game on your profile, with what it earned.' : 'Create an account to keep this game on your profile.',
+    onSignedIn: async () => {
+      if (offer.kind === 'multi') return noteMultiRecord(true);
+      const entry = saves.entry(offer.id);
+      if (!entry) return setRecordNote('This game is no longer saved on this browser.');
+      await noteSoloRecord(entry, pushSave(offer.id));
+    },
+  });
 }
 async function noteSoloRecord(entry, pushed) {
   if (local.setup?.humans > 1) return setRecordNote("Hotseat games don't count toward profiles.");
   if (!local.orderLog) return setRecordNote('This game was started before games were recorded for profiles.');
-  if (!account.signedIn) return setRecordNote('Sign in and move this game into your account to put it on your profile.');
+  if (!account.signedIn) {
+    let earned = [];
+    try { earned = wouldEarn(local, firstLocalHuman()); } catch (e) { console.error(e); }
+    return setRecordNote('', { kind: 'solo', id: entry.id, earned });
+  }
   if (!pushed || entry.localOnly) return setRecordNote("This game is kept on this browser only, so it isn't on your profile.");
   setRecordNote('Checking the game for your profile…');
   if ((await pushed) !== 'ok') return setRecordNote("Couldn't upload the game yet; it goes on your profile once it reaches your account.");
@@ -220,10 +259,23 @@ function multiRecordNote() {
   return seatUser(ui.me) ? 'Added to your profile.' : "Played as a guest, so this game isn't on a profile.";
 }
 // When a multiplayer game ends: what the result earned (the server recorded it as the turn resolved).
-async function noteMultiRecord() {
-  setRecordNote(multiRecordNote());
-  if (!net?.meta?.id || !account.signedIn || !seatUser(ui.me) || net.meta.settings?.imported) return;
-  try { const r = await api('GET', `results/mp/${encodeURIComponent(net.meta.id)}`); if (r.status === 'recorded') setRecordNote(addedNote(r.achievements)); } catch {}
+// claimed: the guest just signed in from the report, and the server is moving the seat across.
+async function noteMultiRecord(claimed = false) {
+  const meta = net?.meta;
+  if (!claimed && !account.signedIn && seatUser(ui.me) === 'guest' && !meta?.settings?.imported) {
+    // what a brand-new account would get from this game; other people's seats only need to say human or not
+    const accounts = (meta.seats || []).map((st, i) => (i === ui.me ? 'me' : st.type === 'human' && st.claimed ? `seat${i}` : null));
+    let earned = [];
+    try { earned = wouldEarn(game, ui.me, 'multi', accounts); } catch (e) { console.error(e); }
+    return setRecordNote('', { kind: 'multi', earned });
+  }
+  setRecordNote(claimed ? 'Adding this game to your profile…' : multiRecordNote());
+  if (!meta?.id || !account.signedIn || (!claimed && !seatUser(ui.me)) || meta.settings?.imported) return;
+  for (let i = 0; i < (claimed ? 6 : 1); i++) {
+    try { const r = await api('GET', `results/mp/${encodeURIComponent(meta.id)}`); if (r.status === 'recorded') return setRecordNote(addedNote(r.achievements)); } catch {}
+    if (claimed) await new Promise((ok) => setTimeout(ok, 1000));
+  }
+  if (claimed) setRecordNote("Couldn't add this game to your profile.");
 }
 
 // A game whose newest copy is on the server is downloaded first.
@@ -241,7 +293,7 @@ async function continueSave(id) {
   if (!g) { toast("That saved game couldn't be opened.", 'bad'); return renderSaves(); }
   startMusic();
   local = g;
-  recordNote = '';
+  recordNote = ''; claimOffer = null;
   const first = firstLocalHuman();
   ui = { sel: local.players[first].home, me: first, modal: null, expanded: {}, tab: 'sector' };
   showLocal(first); render();
@@ -1013,7 +1065,7 @@ function renderEndgame() {
     <table style="width:100%;font-size:12px;margin-bottom:12px"><tr class="dim"><td>Boss</td><td>Score</td><td>Earned</td><td>Spent</td><td>Damage</td><td>Losses</td><td>Takeovers</td></tr>
     ${ranked.map((p) => `<tr><td style="color:${p.color}">${bossFace(p, 22)} ${bossLabel(p)}</td><td>${score(game, p.id)}</td><td>${p.stats.earned}</td><td>${p.stats.spent}</td><td>${p.stats.damage}</td><td>${p.stats.casualties}</td><td>${p.stats.takeovers}</td></tr>`).join('')}
     </table>
-    <p class="dim recordnote">${esc(recordNote || (net ? multiRecordNote() : ''))}</p>`;
+    <div class="recordbox">${recordHtml()}</div>`;
 }
 
 
@@ -1335,7 +1387,7 @@ async function openMine(id) {
 
 // ---------------- session ----------------
 async function openNet(gameId, token) {
-  recordNote = '';
+  recordNote = ''; claimOffer = null;
   clearInterval(lobby.poll);
   net?.session.close();
   const session = new Session(gameId, token, null, {

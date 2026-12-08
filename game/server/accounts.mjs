@@ -201,11 +201,17 @@ export class Accounts {
   // Attach this browser to the account and move its anonymous seats over.
   attach(keyHash, account, ua) {
     const now = Date.now();
+    let moved = [];
     this.store.tx(() => {
       this.s.upsertDevice.run(keyHash, account.id, deviceLabel(ua), now, now);
-      this.rooms.repoint(keyHash, account.owner_hash);
+      moved = this.rooms.repoint(keyHash, account.owner_hash);
     });
     this.seen.set(keyHash, now);
+    // A guest who signs up after an online game: the finished game (or their elimination) goes on
+    // the new profile. Only rooms still in memory, which a game that just ended always is.
+    for (const r of moved) {
+      try { this.rooms.results?.recordRoom(r); } catch (e) { this.rooms.log?.(`game ${r.id}: recording results failed: ${e.message}`); }
+    }
   }
 
   async register(keyHash, { username, email, password } = {}, ua) {

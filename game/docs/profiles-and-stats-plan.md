@@ -287,6 +287,13 @@ player's earlier results. For example:
 - **End-of-game note:** it names anything the game just earned. Solo uses
   `GET /api/results/solo/:saveId`; multiplayer uses `GET /api/results/mp/:gameId`.
 
+- **Guests:** the final report of a guest's finished game lists what it would have earned
+  (`wouldEarn` in `src/engine/results.js`, the same checks on this game alone, which is exactly what
+  a new account gets) with "Create an account to keep it" / "or sign in". Signing up from there
+  moves that game into the account at once; the click is the player's say-so for that one game, so
+  it skips the move-saves prompt. A guest's online seat moves with the browser on sign-in, and a
+  finished game (or an elimination) is then recorded for the new account.
+
 ## 6. Phases
 
 1. **Engine:** `game.setup`, `game.orderLog` and `tally`. Recorded in solo and multiplayer. Old
