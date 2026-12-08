@@ -60,8 +60,9 @@ export const VERIFY_TTL = 7 * 86400e3;    // 7 days
 
 export class Accounts {
   // mailer: { mode, send({ to, subject, text }) } from mail.mjs; publicUrl: base for emailed links.
-  constructor(store, rooms, log = () => {}, { mailer = null, publicUrl = 'http://localhost:8731' } = {}) {
+  constructor(store, rooms, log = () => {}, { mailer = null, publicUrl = 'http://localhost:8731', admins = new Set() } = {}) {
     this.mailer = mailer;
+    this.admins = admins;   // lower-cased usernames (ADMIN_USERS)
     this.publicUrl = publicUrl.replace(/\/+$/, '');
     this.store = store;
     this.s = store.s;
@@ -94,8 +95,9 @@ export class Accounts {
     const a = this.accountFor(keyHash);
     const mail = this.mailer?.mode || 'off';
     // id is not secret: browsers tag saves with it so they only sync to the account that made them.
-    return a ? { signedIn: true, id: a.id, username: a.username, email: a.email, emailVerified: !!a.email_verified, mail } : { signedIn: false, mail };
+    return a ? { signedIn: true, id: a.id, username: a.username, email: a.email, emailVerified: !!a.email_verified, mail, ...(this.isAdmin(a) ? { admin: true } : {}) } : { signedIn: false, mail };
   }
+  isAdmin(a) { return !!a && this.admins.has(a.username.toLowerCase()); }
 
   // ---- email ----
   // Sent after the response, so a slow mail server never slows a request or hints whether an
@@ -298,6 +300,9 @@ export class Accounts {
     await this.verifyPassword(a, password);
     const name = cleanUsername(username);
     if (name === a.username) return this.me(keyHash);
+    // Admin rights follow the username (ADMIN_USERS): renaming away would leave the name, and the
+    // rights, for anyone to take. Case-only changes are fine.
+    if (this.isAdmin(a) && name.toLowerCase() !== a.username.toLowerCase()) throw new HttpError(409, 'Admin usernames are set by ADMIN_USERS on the server; change it there before renaming');
     const clash = this.s.accountByUsername.get(name);
     if (clash && clash.id !== a.id) throw new HttpError(409, 'That username is taken');
     this.s.setUsername.run(name, a.id);

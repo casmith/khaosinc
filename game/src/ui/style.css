@@ -501,3 +501,26 @@ a.uname { color: var(--dim); }
 /* final report: a guest's game, and the offer to keep it */
 .claim { border: 1px solid var(--accent, #3fb68b); border-radius: 6px; padding: 10px 12px; background: rgba(63, 182, 139, 0.06); }
 .claim .row { gap: 10px; align-items: center; }
+
+/* players, statistics and admin pages */
+.setup.wide { max-width: 980px; }
+.pnav { margin-bottom: 14px; }
+.pnav a { padding: 7px 16px; border: 1px solid var(--line); border-bottom: none; background: var(--panel2); color: var(--text); text-decoration: none; font-weight: 600; }
+.pnav a.on { background: var(--accent); color: #062019; border-color: var(--accent); }
+.board td { vertical-align: middle; }
+.bplayer { display: flex; align-items: center; gap: 8px; }
+.pcols { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 18px; }
+.pcols.two { grid-template-columns: 1fr 1fr; }
+.pcols .pbar { width: 60px; }
+.plist > div { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.legend { display: flex; gap: 16px; font-size: 12px; color: var(--dim); margin: 4px 0 6px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.chartwrap { position: relative; }
+.daychart { width: 100%; height: auto; display: block; }
+.daychart .grid { stroke: var(--line); stroke-width: 1; }
+.daychart .axis { fill: var(--dim); font-size: 10px; }
+.daychart .hit.on .hitarea { fill: rgba(255, 255, 255, 0.04); }
+.charttip { position: absolute; pointer-events: none; background: var(--panel2); border: 1px solid var(--line); padding: 4px 8px; font-size: 12px; white-space: nowrap; z-index: 2; }
+.scrollx { overflow-x: auto; }
+.ptable.admin { font-size: 12px; white-space: nowrap; }
+@media (max-width: 760px) { .pcols { grid-template-columns: 1fr 1fr; } .pcols.two { grid-template-columns: 1fr; } }

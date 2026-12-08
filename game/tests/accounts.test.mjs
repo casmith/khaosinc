@@ -10,12 +10,13 @@ import { randomBytes } from 'node:crypto';
 const PORT = 20000 + Math.floor(Math.random() * 20000);
 const BASE = `http://127.0.0.1:${PORT}`;
 let proc, dataDir;
+const ADMIN = `adm${randomBytes(3).toString('hex')}`;
 
 before(async () => {
   dataDir = mkdtempSync(join(tmpdir(), 'kh-acct-'));
   // TRUST_PROXY so each test browser can come from its own address and per-IP limits stay real.
   proc = spawn(process.execPath, ['server/index.mjs'], {
-    env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', DATA_DIR: dataDir, TRUST_PROXY: '1' }, stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', DATA_DIR: dataDir, TRUST_PROXY: '1', ADMIN_USERS: `someone-else, ${ADMIN.toUpperCase()}` }, stdio: ['ignore', 'pipe', 'pipe'],
   });
   proc.stderr.on('data', (d) => process.stderr.write(d));
   for (let i = 0; i < 100; i++) {
@@ -224,4 +225,34 @@ test('deleting an account releases its seats', async () => {
   const again = new Browser();
   await again.register(user, 'correct horse', `${uniq('re')}@example.com`);
   assert.deepEqual(await again.mine(), []);
+});
+
+test('admin: ADMIN_USERS sees /api/admin, nobody else does; admins cannot rename away; public lists are open', async () => {
+  const admin = new Browser(), other = new Browser(), guest = new Browser();
+  await admin.register(ADMIN);
+  await other.register(uniq('plain'));
+  assert.equal((await admin.me()).admin, true, 'matched without regard to case');
+  assert.equal((await other.me()).admin, undefined);
+  const d = await admin.call('GET', '/admin');
+  const row = d.admin.accounts.find((x) => x.username === ADMIN);
+  assert.equal(row.email, `${ADMIN}@example.com`);
+  assert.ok(d.players && d.days.length === 30, 'with the public numbers too');
+  await assert.rejects(other.call('GET', '/admin'), (e) => e.status === 403);
+  await assert.rejects(guest.call('GET', '/admin'), (e) => e.status === 401);
+  await assert.rejects(admin.call('POST', '/account/username', { password: 'correct horse', username: uniq('newname') }), (e) => e.status === 409 && /ADMIN_USERS/.test(e.message));
+  await admin.call('POST', '/account/username', { password: 'correct horse', username: ADMIN.toUpperCase() });   // case only: fine
+
+  const board = await guest.call('GET', '/players?sort=rate&q=zz%25');
+  assert.equal(board.total, 0); assert.equal(board.sort, 'rate');
+  const st = await guest.call('GET', '/stats');
+  assert.ok(!JSON.stringify(st).includes('@example.com'), 'no emails in public statistics');
+  const play = { kind: 'start', mode: 'solo', seed: 42, scenario: 'wealth', timeLimit: 26, difficulty: 1 };
+  assert.equal((await guest.call('POST', '/plays', play)).ok, true);
+  assert.equal((await guest.call('POST', '/plays', play)).ok, false, 'the same game counts once');
+  assert.equal((await guest.call('GET', '/stats')).browser.started, st.browser.started + 1);
+  for (const page of ['/players', '/stats/', '/admin']) {
+    const r = await fetch(BASE + page);
+    assert.equal(r.status, 200);
+    assert.match(await r.text(), new RegExp(`<base href="${page.endsWith('/') ? '\\.\\./' : '\\./'}">`));
+  }
 });
