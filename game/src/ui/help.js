@@ -50,7 +50,12 @@ arrives next week with force ${T.hireForceMin}–${T.hireForceMax}. ✕ turns a 
 You get one hire <i>or</i> one turn-away a week. At most ${T.maxCrewsPerDistrict} of your crews fit in a district, ${T.maxCrews} overall.</p>
 <h3>Controls</h3>
 <p>Click a district to see it. Drag a crew card, or the crew badge on a district (all your crews there),
-onto a neighbouring district to order a move. Drop a crew card on one of the district's venue cards to have it <b>Lean on</b> that venue every week until it turns. On touch screens, press and hold a card briefly before dragging.
+onto a neighbouring district to order a move. Drop a crew card on one of the district's venue cards to have it <b>Lean on</b> that venue every week until it turns. On touch screens, press and hold a card briefly before dragging.</p>
+<p>For more room, press <b>⤢ Expand</b> on a district (or click it twice on the map) to open the sector view: your crews, the
+rivals spotted there, the eight neighbouring districts and the venues side by side. Drop one of your crews on a rival to order a
+<b>Strike</b> on it; each rival lists who is striking it, with ✕ to call that off. Drop a crew on a neighbour to move there, or click
+a neighbour to look at that district instead. Esc or a click outside closes it.</p>
+<p>
 Continuous orders (marked with ⟳) repeat every week until done or changed.
 Each district shows its venues as symbols along the bottom of its square: lit when they work for the district's
 owner, dim when they don't, and a flag in the boss's colour for a safehouse. The <b>Find</b> tab marks the venues you

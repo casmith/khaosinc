@@ -530,12 +530,12 @@ function renderDistrict() {
   const owner = d.owner !== null ? game.players[d.owner] : null;
   const mine = crewsIn(game, d.id, ui.me);
   const foes = game.crews.filter((c) => c.district === d.id && c.owner !== ui.me && canSee(game, ui.me, c));
-  const showVenues = d.owner === ui.me;
   return h`
   <div class="panel dhead">
     <div class="row" style="justify-content:space-between;margin-bottom:10px">
       <h2>District ${districtName(d.id)}</h2>
-      <span style="color:${owner ? owner.color : 'var(--dim)'}">${owner ? bossLabel(owner) : 'Unclaimed'}</span>
+      <span class="row" style="gap:8px"><span style="color:${owner ? owner.color : 'var(--dim)'}">${owner ? bossLabel(owner) : 'Unclaimed'}</span>
+        <button class="small" data-sector-pop title="A larger view of this sector: drag your crews onto rivals to strike them, onto a neighbouring sector to move, or onto a venue to lean on it. Double-clicking a sector on the map opens it too.">⤢ Expand</button></span>
     </div>
     <div class="kv">
       <div><small>Tier</small>${d.tier}</div>
@@ -546,7 +546,23 @@ function renderDistrict() {
   </div>
   <div class="panel vcol">
     <h3>Venues</h3>
-    <div class="venues">${d.venues.map((v, vi) => {
+    ${venueCards(d)}
+  </div>
+  <div class="dcol">
+  <div class="panel">
+    <h3>Your crews (${mine.length}/${TUNING.maxCrewsPerDistrict})</h3>
+    ${mine.length > 1 ? renderGroupOrder(mine) : ''}
+    ${mine.map(renderCrew).join('') || '<div class="dim">None here.</div>'}
+    ${foes.length ? h`<h3 style="margin-top:12px">Spotted rivals</h3>${foes.map((c) => renderFoe(c)).join('')}` : ''}
+  </div>
+  </div>`;
+}
+
+// The district's venue cards (sidebar and sector view). Crews dragged from the open sector can be dropped on
+// one to lean on it.
+function venueCards(d) {
+  const showVenues = d.owner === ui.me;
+  return `<div class="venues">${d.venues.map((v, vi) => {
       const def = venueDef(v);
       const known = showVenues || v.type === 'hq';
       const fx = [def.cash && `$${signed(def.cash)}`, def.support && `support ${signed(def.support)}`, def.heat && `tol ${signed(def.heat)}`,
@@ -559,16 +575,7 @@ function renderDistrict() {
           <span class="vstate ${mineV ? 'good' : ''}">${state}</span>${lean > 0 ? `<span class="vlean" style="width:${Math.round(lean * 100)}%"></span>` : ''}</div>
         <div class="vinfo"><b>${esc(def.name)}</b><div class="fx">${esc(fx) || '&nbsp;'}</div></div>
       </div>`;
-    }).join('')}</div>
-  </div>
-  <div class="dcol">
-  <div class="panel">
-    <h3>Your crews (${mine.length}/${TUNING.maxCrewsPerDistrict})</h3>
-    ${mine.length > 1 ? renderGroupOrder(mine) : ''}
-    ${mine.map(renderCrew).join('') || '<div class="dim">None here.</div>'}
-    ${foes.length ? h`<h3 style="margin-top:12px">Spotted rivals</h3>${foes.map(renderFoe).join('')}` : ''}
-  </div>
-  </div>`;
+    }).join('')}</div>`;
 }
 
 function renderGroupOrder(mine) {
@@ -631,14 +638,66 @@ function renderTarget(c) {
   }
 }
 
-function renderFoe(c) {
+function renderFoe(c, pop = false) {
   const def = CREW_BY_ID[c.type];
   const p = game.players[c.owner];
-  return h`<div class="crew foe"><div class="crewtop">${crewFace(c.type, 60)}<div class="crewmain">
+  const by = pop ? game.crews.filter((m) => m.owner === ui.me && m.order?.kind === 'strike' && m.order.target === c.id) : [];
+  return h`<div class="crew foe ${by.length ? 'struck' : ''}" ${pop ? `data-foe="${c.id}"` : ''}><div class="crewtop">${crewFace(c.type, pop ? 80 : 60)}<div class="crewmain">
     <div class="head"><b>${esc(def.name)}</b><span style="color:${p.color}">${bossLabel(p)}</span></div>
     <div class="force ${c.force < 6 ? 'hurt' : ''}">${Array.from({ length: 10 }, (_, i) => `<i class="${i < c.force ? 'on' : ''}"></i>`).join('')}</div>
     <div class="gear">${['weapon', 'armor', 'gadget'].map((slot) => `<span class="${c.gear[slot] ? 'has' : ''}">${c.gear[slot] ? esc(GEAR_BY_ID[c.gear[slot]].name) : '—'}</span>`).join('')}</div>
-  </div></div></div>`;
+  </div></div>
+  ${pop ? h`<div class="strikers">${by.length ? h`<span class="bad">Struck by</span>${by.map((m) => `<span class="striker" title="${esc(CREW_BY_ID[m.type].name)}">${crewFace(m.type, 32)}<button class="small" data-unstrike="${m.id}" title="Cancel this strike">✕</button></span>`).join('')}`
+    : '<span class="dim">Drop one of your crews here to strike</span>'}</div>` : ''}
+  </div>`;
+}
+
+// ---------------- sector view ----------------
+// A larger, optional view of one sector in a modal. Your crews on the left with their full orders; the
+// rivals spotted here in the middle, each a drop target that orders a Strike on it; on the right a window on
+// the city map, the same tiles as the main map cropped to this sector and its neighbours (drop a crew on one to
+// move, double-click one to go there), and the venues (drop to lean on).
+// The city map cropped to a 3×3 window centred on sector `at`: the main map's own tiles, scaled up so three
+// fit across, and shifted so `at` sits in the middle.
+function sectorMap(at) {
+  const [x, y] = coords(at), N = Math.sqrt(game.districts.length);
+  return h`<div class="spmap" style="--n:${N}"><div class="map" style="background-image:url(${cityMap(game.districts)});${spShift(x, y, N)}">${game.districts.map(renderTile).join('')}</div></div>`;
+}
+const spShift = (x, y, N) => `transform:translate(${(-100 * (x - 1)) / N}%, ${(-100 * (y - 1)) / N}%)`;
+
+function renderSectorPop() {
+  const d = game.districts[ui.sel];
+  const owner = d.owner !== null ? game.players[d.owner] : null;
+  const mine = crewsIn(game, d.id, ui.me);
+  const foes = game.crews.filter((c) => c.district === d.id && c.owner !== ui.me && canSee(game, ui.me, c));
+  return h`
+  <div class="row sphead">
+    <h2>District ${districtName(d.id)}</h2>
+    <span style="color:${owner ? owner.color : 'var(--dim)'}">${owner ? bossLabel(owner) : 'Unclaimed'}</span>
+    <span class="dim">tier ${d.tier} · tolerance ${districtTolerance(game, d.id)}${owner ? ` · support ${districtSupport(game, d.id)}` : ''} · raids ${d.raids.length}${d.cops ? ` · <span class="warn">patrol ${d.cops}t</span>` : ''}</span>
+    <span class="spacer"></span>
+    <button data-close>Close</button>
+  </div>
+  <div class="spgrid">
+    <section class="spcol" data-scroll="crews">
+      <h3>Your crews (${mine.length}/${TUNING.maxCrewsPerDistrict})</h3>
+      ${mine.length > 1 ? renderGroupOrder(mine) : ''}
+      ${mine.map(renderCrew).join('') || '<div class="dim">None here.</div>'}
+    </section>
+    <section class="spcol" data-scroll="foes">
+      <h3>Spotted rivals (${foes.length})</h3>
+      ${foes.length ? h`<div class="help" style="margin-bottom:8px">Drag one of your crews onto a rival to order a strike on it.</div>${foes.map((c) => renderFoe(c, true)).join('')}`
+        : '<div class="dim">No rival crews spotted here.</div>'}
+    </section>
+    <section class="spcol" data-scroll="side">
+      <h3>Neighbours</h3>
+      <div class="help" style="margin-bottom:8px">Drop a crew on a sector to move there. Double-click one to go there.</div>
+      ${sectorMap(d.id)}
+      <h3 style="margin-top:14px">Venues</h3>
+      ${d.owner === ui.me ? '<div class="help" style="margin-bottom:8px">Drop a crew on a venue to lean on it.</div>' : ''}
+      ${venueCards(d)}
+    </section>
+  </div>`;
 }
 
 function renderTabs() {
@@ -710,6 +769,7 @@ function renderHire() {
 // order a move; or drag a hire card onto a sector you can hire into. Pointer events cover mouse, pen and touch. Mouse and badge drags start once the pointer
 // travels a few pixels; touch drags on crew cards need a short press first so the side panel still scrolls.
 const drag = { pending: null, active: null, justDropped: false };
+let lastTileClick = {};
 const DRAG_START = 6, PRESS_MS = 220;
 
 function movable(ids) {
@@ -733,18 +793,24 @@ function dragStart(p, x, y) {
   const from = hiring ? null : p.crews[0].district;
   const targets = new Set(hiring ? game.districts.map((d) => d.id).filter((d) => canHireInto(game, ui.me, d)) : neighbors(from));
   // Crews dragged from the open sector can also be dropped on one of its venues to lean on it until it turns.
-  const vtargets = new Set(!hiring && ui.tab === 'sector' && ui.sel === from && game.districts[from].owner === ui.me
+  const sectorOpen = ui.modal === 'sector' || ui.tab === 'sector';
+  const vtargets = new Set(!hiring && sectorOpen && ui.sel === from && game.districts[from].owner === ui.me
     && p.crews.every((c) => c.district === from && availableOrders(game, c).includes('leanon'))
     ? game.districts[from].venues.map((v, i) => (v.type !== 'hq' && !v.owned ? i : -1)).filter((i) => i >= 0) : []);
+  // In the sector view, rival crews there take a Strike from crews that can strike them.
+  const ftargets = new Set(!hiring && ui.modal === 'sector' && ui.sel === from
+    && p.crews.every((c) => c.district === from && availableOrders(game, c).includes('strike'))
+    ? game.crews.filter((e) => e.district === from && e.owner !== ui.me && canSee(game, ui.me, e)).map((e) => e.id) : []);
   const ghost = document.createElement('div');
   ghost.className = 'drag-ghost';
   ghost.innerHTML = hiring ? crewFace(game.players[ui.me].hirePool[p.slot], 60)
     : `${crewFace(p.crews[0].type, 60)}${p.crews.length > 1 ? `<span class="badge mine">${p.crews.length}</span>` : ''}`;
   document.body.appendChild(ghost);
-  drag.active = { ...p, from, targets, vtargets, ghost, over: null, overV: null };
+  drag.active = { ...p, from, targets, vtargets, ftargets, ghost, over: null, overV: null, overF: null };
   document.body.classList.add('dragging');
-  app.querySelectorAll('[data-d]').forEach((el) => el.classList.toggle('drop-ok', targets.has(+el.dataset.d)));
-  app.querySelectorAll('[data-v]').forEach((el) => el.classList.toggle('drop-ok', vtargets.has(+el.dataset.v)));
+  document.querySelectorAll('[data-d]').forEach((el) => el.classList.toggle('drop-ok', targets.has(+el.dataset.d)));
+  document.querySelectorAll('[data-v]').forEach((el) => el.classList.toggle('drop-ok', vtargets.has(+el.dataset.v)));
+  document.querySelectorAll('[data-foe]').forEach((el) => el.classList.toggle('drop-ok', ftargets.has(+el.dataset.foe)));
   if (navigator.vibrate && p.touchCard) navigator.vibrate(15);
   dragMove(x, y);
 }
@@ -753,14 +819,16 @@ function dragMove(x, y) {
   const a = drag.active;
   a.ghost.style.transform = `translate(${x - 30}px, ${y - 30}px)`;
   const hit = document.elementFromPoint(x, y);
-  const el = hit?.closest('[data-d]'), vel = hit?.closest('[data-v]');
+  const el = hit?.closest('[data-d]'), vel = hit?.closest('[data-v]'), fel = hit?.closest('[data-foe]');
   const over = el && a.targets.has(+el.dataset.d) ? +el.dataset.d : null;
   const overV = vel && a.vtargets.has(+vel.dataset.v) ? +vel.dataset.v : null;
-  if (over !== a.over || overV !== a.overV) {
-    app.querySelectorAll('.drop-hover').forEach((t) => t.classList.remove('drop-hover'));
+  const overF = fel && a.ftargets.has(+fel.dataset.foe) ? +fel.dataset.foe : null;
+  if (over !== a.over || overV !== a.overV || overF !== a.overF) {
+    document.querySelectorAll('.drop-hover').forEach((t) => t.classList.remove('drop-hover'));
     if (over !== null) el.classList.add('drop-hover');
     if (overV !== null) vel.classList.add('drop-hover');
-    a.over = over; a.overV = overV;
+    if (overF !== null) fel.classList.add('drop-hover');
+    a.over = over; a.overV = overV; a.overF = overF;
   }
 }
 
@@ -769,10 +837,14 @@ function dragEnd(drop) {
   drag.active = null;
   a.ghost.remove();
   document.body.classList.remove('dragging');
-  app.querySelectorAll('.drop-ok, .drop-hover').forEach((t) => t.classList.remove('drop-ok', 'drop-hover'));
+  document.querySelectorAll('.drop-ok, .drop-hover').forEach((t) => t.classList.remove('drop-ok', 'drop-hover'));
   // the click that follows a drop must not select a sector or toggle a card
   drag.justDropped = true;
   setTimeout(() => { drag.justDropped = false; }, 0);
+  if (drop && a.overF !== null) {
+    for (const c of a.crews) setOrder(game, c, 'strike', a.overF, false);
+    sfx.click(); render(); return;
+  }
   if (drop && a.overV !== null) {
     for (const c of a.crews) setOrder(game, c, 'leanon', a.overV, true);
     sfx.click(); render(); return;
@@ -803,46 +875,31 @@ window.addEventListener('pointercancel', (e) => {
 });
 // Once a touch drag is under way, stop the page from scrolling under the finger.
 window.addEventListener('touchmove', (e) => { if (drag.active) e.preventDefault(); }, { passive: false });
-window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drag.active) dragEnd(false); });
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (drag.active) dragEnd(false);
+  else if (ui.modal === 'sector') { ui.modal = null; renderModal(); }
+});
 
 // ---------------- events ----------------
 function bind() {
-  app.querySelectorAll('[data-d]').forEach((el) => (el.onclick = () => { if (drag.justDropped) return; ui.sel = +el.dataset.d; ui.tab = 'sector'; render(); }));
+  // A second click on the same sector opens the sector view. (Each click re-renders the map, so the browser's
+  // dblclick never reaches the tile that was clicked first.)
+  app.querySelectorAll('[data-d]').forEach((el) => (el.onclick = () => {
+    if (drag.justDropped) return;
+    const d = +el.dataset.d, now = Date.now(), again = lastTileClick.d === d && now - lastTileClick.at < 400;
+    lastTileClick = again ? {} : { d, at: now };
+    ui.sel = d; ui.tab = 'sector';
+    if (again) ui.modal = 'sector';
+    render();
+  }));
   app.querySelectorAll('[data-tab]').forEach((el) => (el.onclick = () => { ui.tab = el.dataset.tab; render(); }));
   app.querySelectorAll('[data-find]').forEach((el) => (el.onclick = () => { const t = el.dataset.find; finding.has(t) ? finding.delete(t) : finding.add(t); saveFind(); render(); }));
   app.querySelector('[data-find-all]')?.addEventListener('click', () => { VENUES.forEach((v) => finding.add(v.id)); saveFind(); render(); });
   app.querySelector('[data-find-none]')?.addEventListener('click', () => { finding.clear(); saveFind(); render(); });
-  if (!locked()) {
-    app.querySelectorAll('[data-hire-drag]').forEach((el) => el.addEventListener('pointerdown', (e) => dragDown(e, [], true, +el.dataset.hireDrag)));
-    app.querySelectorAll('[data-drag]').forEach((el) => el.addEventListener('pointerdown', (e) => dragDown(e, [+el.dataset.drag], true)));
-    app.querySelectorAll('[data-drag-all]').forEach((el) => el.addEventListener('pointerdown', (e) => dragDown(e, crewsIn(game, +el.dataset.dragAll, ui.me).map((c) => c.id), false)));
-  }
-  app.querySelectorAll('[data-order]').forEach((el) => (el.onchange = () => {
-    const c = game.crews.find((x) => x.id === +el.dataset.order);
-    const kind = el.value || null;
-    sfx.click();
-    const prev = c.order?.continuous;
-    setOrder(game, c, kind, defaultTarget(c, kind), prev ?? false);
-    render();
-  }));
-  app.querySelectorAll('[data-target]').forEach((el) => (el.onchange = () => {
-    const c = game.crews.find((x) => x.id === +el.dataset.target);
-    const t = ORDERS[c.order.kind].target;
-    let v = el.value;
-    if (t === 'venue' || t === 'crew' || t === 'district') v = v === '' ? null : +v;
-    if (t === 'handoff') v = v === '' ? null : { to: +v, slots: ['weapon', 'armor', 'gadget'] };
-    c.order.target = v;
-    render();
-  }));
-  app.querySelectorAll('[data-cont]').forEach((el) => (el.onchange = () => {
-    const c = game.crews.find((x) => x.id === +el.dataset.cont);
-    c.order.continuous = el.checked;
-  }));
-  app.querySelectorAll('[data-expand]').forEach((el) => (el.onclick = () => { ui.expanded[el.dataset.expand] = !ui.expanded[el.dataset.expand]; render(); }));
-  app.querySelectorAll('[data-group]').forEach((el) => (el.onclick = () => {
-    for (const c of crewsIn(game, ui.sel, ui.me)) setOrder(game, c, el.dataset.group, null, ['hustle', 'claim', 'rest', 'laylow'].includes(el.dataset.group) && el.dataset.group !== 'hustle');
-    render();
-  }));
+  if (!locked()) app.querySelectorAll('[data-hire-drag]').forEach((el) => el.addEventListener('pointerdown', (e) => dragDown(e, [], true, +el.dataset.hireDrag)));
+  bindCrews(app);
+  app.querySelector('[data-sector-pop]')?.addEventListener('click', () => { ui.modal = 'sector'; renderModal(); });
   app.querySelectorAll('[data-hire]').forEach((el) => (el.onclick = () => { hire(game, ui.me, +el.dataset.hire, ui.sel); render(); }));
   app.querySelectorAll('[data-unhire]').forEach((el) => (el.onclick = () => { cancelHire(game, ui.me, +el.dataset.unhire); render(); }));
   app.querySelectorAll('[data-fire]').forEach((el) => (el.onclick = () => { turnAway(game, ui.me, +el.dataset.fire); render(); }));
@@ -860,6 +917,44 @@ function bind() {
   app.querySelectorAll('.bosses .boss').forEach((el, i) => (el.ondblclick = () => { ui.rankFocus = game.players[i].id; ui.modal = 'rankings'; renderModal(); }));
 }
 
+// Order controls on crew cards, in the sidebar (root = app) and the sector view (root = its modal).
+function bindCrews(root) {
+  if (!locked()) {
+    root.querySelectorAll('[data-drag]').forEach((el) => el.addEventListener('pointerdown', (e) => dragDown(e, [+el.dataset.drag], true)));
+    root.querySelectorAll('[data-drag-all]').forEach((el) => el.addEventListener('pointerdown', (e) => dragDown(e, crewsIn(game, +el.dataset.dragAll, ui.me).map((c) => c.id), false)));
+  }
+  root.querySelectorAll('[data-order]').forEach((el) => (el.onchange = () => {
+    const c = game.crews.find((x) => x.id === +el.dataset.order);
+    const kind = el.value || null;
+    sfx.click();
+    const prev = c.order?.continuous;
+    setOrder(game, c, kind, defaultTarget(c, kind), prev ?? false);
+    render();
+  }));
+  root.querySelectorAll('[data-target]').forEach((el) => (el.onchange = () => {
+    const c = game.crews.find((x) => x.id === +el.dataset.target);
+    const t = ORDERS[c.order.kind].target;
+    let v = el.value;
+    if (t === 'venue' || t === 'crew' || t === 'district') v = v === '' ? null : +v;
+    if (t === 'handoff') v = v === '' ? null : { to: +v, slots: ['weapon', 'armor', 'gadget'] };
+    c.order.target = v;
+    render();
+  }));
+  root.querySelectorAll('[data-cont]').forEach((el) => (el.onchange = () => {
+    const c = game.crews.find((x) => x.id === +el.dataset.cont);
+    c.order.continuous = el.checked;
+  }));
+  root.querySelectorAll('[data-expand]').forEach((el) => (el.onclick = () => { ui.expanded[el.dataset.expand] = !ui.expanded[el.dataset.expand]; render(); }));
+  root.querySelectorAll('[data-group]').forEach((el) => (el.onclick = () => {
+    for (const c of crewsIn(game, ui.sel, ui.me)) setOrder(game, c, el.dataset.group, null, ['hustle', 'claim', 'rest', 'laylow'].includes(el.dataset.group) && el.dataset.group !== 'hustle');
+    render();
+  }));
+  root.querySelectorAll('[data-unstrike]').forEach((el) => (el.onclick = () => {
+    setOrder(game, game.crews.find((x) => x.id === +el.dataset.unstrike), null, null, false);
+    sfx.click(); render();
+  }));
+}
+
 function defaultTarget(c, kind) {
   if (!kind) return null;
   const t = ORDERS[kind].target;
@@ -870,6 +965,7 @@ function defaultTarget(c, kind) {
 }
 
 function endTurn() {
+  if (ui.modal === 'sector') ui.modal = null;
   const idle = game.crews.filter((c) => c.owner === ui.me && !c.order).length;
   const missing = game.crews.filter((c) => c.owner === ui.me && c.order && ORDERS[c.order.kind].target && (c.order.target === null || c.order.target === undefined)).length;
   const warn = `${idle ? `${idle} crew(s) have no orders. ` : ''}${missing ? `${missing} order(s) have no target and will be skipped.` : ''}`;
@@ -988,13 +1084,18 @@ function renderRankings() {
 }
 
 function renderModal() {
+  // the sector view re-renders after every order; keep its columns where they were scrolled to
+  const scrolled = {};
+  document.querySelectorAll('.modal-bg [data-scroll]').forEach((el) => { scrolled[el.dataset.scroll] = el.scrollTop; });
   document.querySelector('.modal-bg')?.remove();
+  if (ui.modal === 'sector' && (!game || screen !== 'game' || ui.sel === null)) ui.modal = null;
   if (!ui.modal) return;
   const wrap = document.createElement('div');
   wrap.className = 'modal-bg';
   const m = ui.modal;
   let body = '';
   if (m === 'rankings') body = renderRankings();
+  else if (m === 'sector') body = renderSectorPop();
   else if (m === 'report') {
     const evs = game.events.filter((e) => e.p === null || e.p === ui.me);
     const fights = game.combats.filter((r) => r.hits.some((x) => involves(x)));
@@ -1038,9 +1139,31 @@ function renderModal() {
     const nextP = game.players.find((p) => p.name === m.pass);
     body = h`<div class="row" style="gap:14px">${nextP ? bossFace(nextP, 96) : ''}<h2>Pass to ${esc(m.pass)}</h2></div><p class="dim">No peeking.</p><div class="row" style="justify-content:flex-end"><button class="primary" data-close>I'm ${esc(m.pass)}</button></div>`;
   }
-  wrap.innerHTML = `<div class="modal ${m === 'help' ? 'helpmodal' : m === 'rankings' ? 'rankmodal' : ''}">${body}</div>`;
+  wrap.innerHTML = `<div class="modal ${m === 'help' ? 'helpmodal' : m === 'rankings' ? 'rankmodal' : m === 'sector' ? 'sectormodal' : ''}">${body}</div>`;
   document.body.appendChild(wrap);
-  wrap.querySelectorAll('[data-close]').forEach((b) => (b.onclick = () => { ui.modal = null; wrap.remove(); }));
+  if (m === 'sector') {
+    wrap.querySelectorAll('[data-scroll]').forEach((el) => { el.scrollTop = scrolled[el.dataset.scroll] || 0; });
+    bindCrews(wrap);
+    wrap.querySelectorAll('.spmap [data-d]').forEach((el) => (el.ondblclick = () => {
+      const to = +el.dataset.d;
+      if (drag.justDropped || to === ui.sel) return;
+      ui.spFrom = ui.sel; ui.sel = to; ui.tab = 'sector'; render();
+    }));
+    const map = wrap.querySelector('.spmap .map');
+    if (map && ui.spFrom != null) {
+      const N = Math.sqrt(game.districts.length), [fx, fy] = coords(ui.spFrom), end = map.style.transform;
+      ui.spFrom = null;
+      map.style.transition = 'none';
+      map.style.transform = spShift(fx, fy, N).slice('transform:'.length);
+      map.getBoundingClientRect();
+      map.style.transition = '';
+      map.style.transform = end;
+    }
+    // a click on the backdrop closes it, as Close does
+    wrap.addEventListener('click', (e) => { if (e.target === wrap && !drag.justDropped) { ui.modal = null; render(); } });
+    if (locked()) wrap.querySelectorAll('select, input, button:not([data-close]):not([data-expand])').forEach((el) => { el.disabled = true; });
+  }
+  wrap.querySelectorAll('[data-close]').forEach((b) => (b.onclick = () => { const was = ui.modal; ui.modal = null; wrap.remove(); if (was === 'sector') render(); }));
   wrap.querySelector('[data-force]')?.addEventListener('click', () => { ui.modal = null; ui.confirmIdle = true; wrap.remove(); endTurn(); });
   wrap.querySelector('[data-save]')?.addEventListener('click', () => { if (saveLocal()) { ui.modal = null; wrap.remove(); toast('Saved.'); } });
   wrap.querySelector('[data-del-confirm]')?.addEventListener('click', async () => {
