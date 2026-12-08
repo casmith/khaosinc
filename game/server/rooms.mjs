@@ -134,10 +134,17 @@ export class Rooms {
 
   // ---- accounts ----
   // Signing in moves a browser's seats to the account: re-point the owner everywhere, in memory too.
+  // Returns the open rooms whose seats moved.
   repoint(from, to) {
-    if (from === to) return;
+    if (from === to) return [];
     this.store.s.repointSeats.run(to, from);
-    for (const r of this.rooms.values()) for (const st of r.seats) if (st.key_hash === from) st.key_hash = to;
+    const moved = [];
+    for (const r of this.rooms.values()) {
+      let hit = false;
+      for (const st of r.seats) if (st.key_hash === from) { st.key_hash = to; hit = true; }
+      if (hit) moved.push(r);
+    }
+    return moved;
   }
 
   // A rename shows up straight away at every table the account sits at.

@@ -10,6 +10,8 @@ import { openStore } from '../server/store.mjs';
 import { Rooms } from '../server/rooms.mjs';
 import { Results, soloRef } from '../server/results.mjs';
 import { places, resultFor, soloSetupProblem } from '../server/result-row.mjs';
+import { wouldEarn } from '../src/engine/results.js';
+import { Accounts } from '../server/accounts.mjs';
 import { newGame, resolveTurn } from '../src/engine/rules.js';
 import { planAI } from '../src/engine/ai.js';
 import { applyOrders, collectOrders } from '../src/engine/view.js';
@@ -202,4 +204,40 @@ test('profile: records, streaks, bests, rivals and recent games, with no account
   assert.equal(buildProfile(me, Array.from({ length: 23 }, () => row({})), () => null).more, true);
   const gone = buildProfile(me, [row({ mode: 'multi', opp: 'zz9' })], () => null);
   assert.equal(gone.recent[0].standings[2].username, '(deleted)');
+});
+
+test("a guest's game: the browser's would-earn list matches what a new account is awarded", () => {
+  const { store, results, account } = setup();
+  const g = playSolo({ scenario: 'territory', timeLimit: 26, difficulty: 0 });
+  const seat = g.players.findIndex((p) => p.human);
+  const promised = wouldEarn(g, seat);
+  assert.ok(promised.some((a) => a.id === 'open-for-business'), 'any finished game earns something');
+  const fresh = account('fresh');
+  results.insert(fresh.id, 'solo:x', 'solo', resultFor(g, seat));
+  results.award(fresh.id);
+  const got = store.s.accountAchievements.all(fresh.id).map((a) => `${a.achievement}/${a.tier}`).sort();
+  assert.deepEqual(promised.map((a) => `${a.id}/${a.tier}`).sort(), got);
+});
+
+test('a guest who signs up after an online game gets it on the new profile', () => {
+  const { store, results, account } = setup();
+  const host = account('host');
+  const rooms = new Rooms(store);
+  rooms.results = results;
+  const accounts = new Accounts(store, rooms);
+  const { room } = rooms.create({ playerName: 'Vex', scenario: 'wealth', timeLimit: 26, difficulty: 0, humanSeats: 2 }, host.owner);
+  room.join({ playerName: 'Kat' }, 'guest-browser-key');
+  room.start();
+  while (!room.game.over) room.resolve('test');
+  room.clearTimer();
+  assert.equal(results.forAccount(host.id).length, 1);
+
+  const kat = account('kat');
+  accounts.attach('guest-browser-key', { id: kat.id, owner_hash: kat.owner }, 'test');
+  const [k] = results.forAccount(kat.id);
+  assert.ok(k, 'recorded once the seat moved to the account');
+  assert.equal(k.seat, 1); assert.equal(k.mode, 'multi');
+  assert.ok(store.s.accountAchievements.all(kat.id).length > 0, 'and its achievements awarded');
+  accounts.attach('guest-browser-key', { id: kat.id, owner_hash: kat.owner }, 'test');
+  assert.equal(results.forAccount(kat.id).length, 1, 'signing in again adds nothing');
 });
