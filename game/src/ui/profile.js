@@ -2,6 +2,7 @@
 // The server serves this page with a <base> pointing at the site root, so relative links work.
 import { SCENARIOS, LENGTH_LABELS, DIFF_LABELS, BOSS_FACES } from '../engine/data.js';
 import { api } from './net.js';
+import { GROUPS, TIERS } from '../engine/achievements.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const faceImg = (face, size) => `<img class="portrait boss-face" src="src/ui/bosses/${esc(face)}.png" width="${size}" height="${size}" alt="">`;
@@ -31,8 +32,11 @@ export async function openProfile(app, username) {
     return;
   }
   const recent = p.recent.slice();
-  const draw = () => { app.innerHTML = page(p, recent); bind(); };
+  const achievements = p.achievements;
+  let showAll = false;   // achievements: earned only, until asked for the full list
+  const draw = () => { app.innerHTML = page({ ...p, achievements }, recent, showAll); bind(); };
   const bind = () => {
+    app.querySelector('[data-allach]')?.addEventListener('click', () => { showAll = !showAll; draw(); });
     app.querySelector('[data-more]')?.addEventListener('click', async (ev) => {
       ev.target.disabled = true;
       try {
@@ -45,7 +49,7 @@ export async function openProfile(app, username) {
   draw();
 }
 
-function page(p, recent) {
+function page(p, recent, showAll) {
   const t = p.totals;
   const tile = (label, value, sub = '') => `<div class="ptile"><div class="pval">${value}</div><div class="dim">${label}</div>${sub ? `<div class="dim small">${sub}</div>` : ''}</div>`;
   return `<div class="setup profile">
@@ -68,6 +72,7 @@ function page(p, recent) {
     ${scenarioTable(p.byScenario)}
     ${modes(p)}
     ${career(p.career)}
+    ${achievementsSection(p.achievements, showAll)}
     <h3 style="margin-top:22px">Recent games</h3>
     <div class="pgames">${recent.map(gameCard).join('')}</div>
     ${p.more ? '<div class="row" style="margin-top:10px"><button data-more>Show more</button></div>' : ''}
@@ -107,6 +112,36 @@ function career(c) {
     ${item('districts taken', num(c.claims))}${item('taken from rivals', num(c.takeovers))}${item('rival bosses wiped out', num(c.eliminated))}
     ${item('earned in all', `$${num(c.earned)}`)}${item('biggest fortune', `$${num(c.peakCash)}`)}${item('biggest empire', `${num(c.peakDistricts)} district${c.peakDistricts === 1 ? '' : 's'}`)}
   </div>`;
+}
+
+// Badges by group. Tiered ones show the tier reached and progress to the next; hidden ones stay
+// "???" until earned; each says how many players have it.
+function achievementsSection(list, showAll) {
+  if (!list) return '';
+  const earned = list.filter((a) => a.earned).length;
+  const shown = showAll ? list : list.filter((a) => a.earned);
+  const toggle = `<div class="row" style="margin-top:8px"><button class="small" data-allach>${showAll ? 'Show earned only' : `Show all ${list.length}`}</button></div>`;
+  const fmt = (a, n) => (a.id === 'big-fish' ? `$${num(n)}` : num(n));
+  const badge = (a) => {
+    if (a.hidden && !a.earned) return '<div class="ach locked secret"><b>???</b><div class="dim small">Hidden achievement</div></div>';
+    const medal = a.tiers && a.tier ? `<span class="medal t${a.tier}">${TIERS[a.tier - 1]}</span>` : '';
+    const next = a.tiers && a.tier < a.tiers.length ? a.tiers[a.tier] : null;
+    const prog = next !== null ? `<div class="pbar ach-bar"><span style="width:${Math.min(100, Math.round((100 * a.progress) / next))}%"></span></div><div class="dim small">${fmt(a, Math.min(a.progress, next))} / ${fmt(a, next)}</div>` : '';
+    const rare = a.rarity !== null && a.rarity !== undefined ? `${a.rarity}% of players` : '';
+    return `<div class="ach ${a.earned ? 'got' : 'locked'}" title="${esc(rare)}">
+      <div><b>${esc(a.name)}</b> ${medal}</div>
+      <div class="dim small">${esc(a.text)}</div>
+      ${prog}
+      <div class="dim small">${a.earned ? `${a.earnedAt ? ago(a.earnedAt) : ''}${rare ? ` · ${rare}` : ''}` : rare && a.rarity > 0 ? rare : ''}</div>
+    </div>`;
+  };
+  return `<h3 style="margin-top:22px">Achievements <span class="dim" style="text-transform:none">${earned} of ${list.length}</span></h3>
+    ${shown.length ? '' : '<div class="dim">None yet.</div>'}
+    ${Object.entries(GROUPS).map(([g, label]) => {
+      const items = shown.filter((a) => a.group === g);
+      return items.length ? `<div class="dim small" style="margin:10px 0 4px">${label}</div><div class="achs">${items.map(badge).join('')}</div>` : '';
+    }).join('')}
+    ${toggle}`;
 }
 
 // Up to three lines worth telling about one game.

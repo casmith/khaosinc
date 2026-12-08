@@ -2,6 +2,31 @@
 // most). Only public things go out: the username, when the account was made, and game results
 // with the boss names and portraits players chose. Account ids are swapped for usernames.
 import { SCENARIOS } from '../src/engine/data.js';
+import { ACHIEVEMENTS, evaluate, describe } from '../src/engine/achievements.js';
+import { asResult } from './result-row.mjs';
+
+// Every achievement as the profile shows it. Hidden ones stay secret until earned.
+// earned: [{ achievement, tier, earned_at }]; counts: [{ achievement, tier, n }]; players: how many
+// accounts have finished a game (for rarity).
+export function achievementList(rows, earned, counts, players) {
+  const { progress } = evaluate(rows.slice().reverse().map(asResult));
+  const got = new Map();
+  for (const e of earned) { const cur = got.get(e.achievement); if (!cur || e.tier > cur.tier) got.set(e.achievement, e); }
+  const count = new Map(counts.map((c) => [`${c.achievement}:${c.tier}`, c.n]));
+  const rarity = (id, tier) => (players ? Math.round((1000 * (count.get(`${id}:${tier}`) || 0)) / players) / 10 : null);
+  return ACHIEVEMENTS.map((a) => {
+    const e = got.get(a.id);
+    if (a.hidden && !e) return { hidden: true, group: a.group };
+    const tier = e ? e.tier : 0;
+    const top = a.tiers && tier === a.tiers.length;
+    return {
+      id: a.id, group: a.group, name: a.name, hidden: !!a.hidden, earned: !!e, earnedAt: e?.earned_at ?? null,
+      // tiered: the earned tier and what the next one asks for
+      ...(a.tiers ? { tier, tiers: a.tiers, progress: progress[a.id] || 0, text: describe(a, top ? tier : tier + 1) } : { text: describe(a) }),
+      rarity: e ? rarity(a.id, tier) : rarity(a.id, a.tiers ? 1 : 0),
+    };
+  });
+}
 
 export const RECENT_PAGE = 10;
 
@@ -10,7 +35,7 @@ const avg = (xs) => (xs.length ? Math.round((10 * xs.reduce((a, b) => a + b, 0))
 const record = (rows) => ({ games: rows.length, wins: rows.filter((r) => r.won).length, winRate: pct(rows.filter((r) => r.won).length, rows.length), avgRank: avg(rows.map((r) => r.rank)) });
 
 // rows: results.forAccount(id), newest first. usernameOf: account id -> username or null.
-export function buildProfile(acct, rows, usernameOf, { offset = 0 } = {}) {
+export function buildProfile(acct, rows, usernameOf, { offset = 0, achievements = null } = {}) {
   const oldestFirst = rows.slice().reverse();
   let streak = 0, best = 0;
   for (const r of oldestFirst) { streak = r.won ? streak + 1 : 0; best = Math.max(best, streak); }
@@ -73,6 +98,7 @@ export function buildProfile(acct, rows, usernameOf, { offset = 0 } = {}) {
       eliminated: sum('eliminated'), earned: sum('earned'), peakCash: max('peakCash'), peakDistricts: max('peakDistricts'),
     },
     rivals,
+    achievements,
     recent,
     more: rows.length > offset + RECENT_PAGE,
   };

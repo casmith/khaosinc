@@ -486,3 +486,14 @@ a.button:hover { border-color: var(--accent); }
 .phigh span::before { content: '▸ '; color: var(--accent); }
 a.uname { color: var(--dim); }
 @media (max-width: 640px) { .ptiles { grid-template-columns: repeat(2, 1fr); } .pcareer { grid-template-columns: 1fr 1fr; } .pchart { display: none; } }
+.achs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.ach { background: var(--panel2); border: 1px solid var(--line); padding: 8px 10px; }
+.ach.got { border-color: var(--accent); }
+.ach.locked { opacity: .55; }
+.ach.secret { opacity: .4; }
+.ach-bar { width: 100%; margin-top: 5px; }
+.medal { font-size: 10px; padding: 1px 5px; border: 1px solid; margin-left: 4px; vertical-align: 1px; }
+.medal.t1 { color: #d08b4f; }
+.medal.t2 { color: #c9d3de; }
+.medal.t3 { color: #f2c94c; }
+@media (max-width: 640px) { .achs { grid-template-columns: 1fr 1fr; } }

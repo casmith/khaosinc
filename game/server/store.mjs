@@ -145,6 +145,18 @@ export function openStore(dataDir) {
       done_at INTEGER,
       PRIMARY KEY (account_id, save_id)
     );
+    -- Achievements earned (src/engine/achievements.js). tier: 0 for plain ones, 1-3 for tiered.
+    -- result_id is the game that first earned it; if that result goes (a rollback), so does this,
+    -- and it's awarded again from whatever still qualifies.
+    CREATE TABLE IF NOT EXISTS achievements (
+      account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      achievement TEXT NOT NULL,
+      tier INTEGER NOT NULL DEFAULT 0,
+      result_id INTEGER NOT NULL REFERENCES results(id) ON DELETE CASCADE,
+      earned_at INTEGER NOT NULL,
+      PRIMARY KEY (account_id, achievement, tier)
+    );
+    CREATE INDEX IF NOT EXISTS achievements_result ON achievements(result_id);
     CREATE TABLE IF NOT EXISTS auth_tokens (
       token_hash TEXT PRIMARY KEY,
       account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -154,6 +166,8 @@ export function openStore(dataDir) {
       used_at INTEGER
     );
   `);
+  // Added with achievements: the result a solo replay produced, to report what it earned.
+  if (!db.prepare('PRAGMA table_info(result_jobs)').all().some((c) => c.name === 'result_id')) db.exec('ALTER TABLE result_jobs ADD COLUMN result_id INTEGER');
   // Added after the first release: the portrait a human seat picked.
   if (!db.prepare('PRAGMA table_info(seats)').all().some((c) => c.name === 'face')) db.exec('ALTER TABLE seats ADD COLUMN face TEXT');
 
@@ -228,9 +242,17 @@ export function openStore(dataDir) {
     accountResults: q('SELECT * FROM results WHERE account_id = ? ORDER BY finished_at DESC, id DESC'),
     insertJob: q(`INSERT INTO result_jobs (account_id, save_id, state, status, reason, created_at, done_at) VALUES (?, ?, ?, ?, ?, ?, ?)
                   ON CONFLICT(account_id, save_id) DO NOTHING`),
-    getJob: q('SELECT status, reason FROM result_jobs WHERE account_id = ? AND save_id = ?'),
+    getJob: q('SELECT status, reason, result_id FROM result_jobs WHERE account_id = ? AND save_id = ?'),
+    resultIdByRef: q('SELECT id FROM results WHERE account_id = ? AND game_ref = ?'),
+    accountsWithResults: q('SELECT DISTINCT account_id FROM results'),
+    insertAchievement: q(`INSERT INTO achievements (account_id, achievement, tier, result_id, earned_at) VALUES (?, ?, ?, ?, ?)
+                          ON CONFLICT(account_id, achievement, tier) DO NOTHING`),
+    accountAchievements: q('SELECT achievement, tier, earned_at FROM achievements WHERE account_id = ?'),
+    resultAchievements: q('SELECT achievement, tier FROM achievements WHERE result_id = ? ORDER BY achievement, tier'),
+    achievementCounts: q('SELECT achievement, tier, COUNT(*) AS n FROM achievements GROUP BY achievement, tier'),
+    countPlayers: q('SELECT COUNT(DISTINCT account_id) AS n FROM results'),
     nextJob: q(`SELECT account_id, save_id, state FROM result_jobs WHERE status = 'pending' ORDER BY created_at LIMIT 1`),
-    finishJob: q('UPDATE result_jobs SET status = ?, reason = ?, state = NULL, done_at = ? WHERE account_id = ? AND save_id = ?'),
+    finishJob: q('UPDATE result_jobs SET status = ?, reason = ?, result_id = ?, state = NULL, done_at = ? WHERE account_id = ? AND save_id = ?'),
     listSaves: q('SELECT id, summary, turn, updated_at, deleted_at FROM saves WHERE owner_hash = ? ORDER BY updated_at DESC'),
     getSave: q('SELECT * FROM saves WHERE owner_hash = ? AND id = ?'),
     upsertSave: q(`INSERT INTO saves (owner_hash, id, summary, state, turn, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, NULL)

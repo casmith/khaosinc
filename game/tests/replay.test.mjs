@@ -90,7 +90,7 @@ test('the setup and order log never reach a player view', () => {
 
 // A fixed game whose result must not change unless ENGINE_VERSION is bumped. If this fails after
 // a rules, tuning or AI change, bump ENGINE_VERSION in src/engine/rules.js and update the hash.
-const GOLDEN = { version: 2, hash: '6223914b47e24cf3' };
+const GOLDEN = { version: 3, hash: 'a11226ec124c7667' };
 test('engine results are stable for this ENGINE_VERSION', () => {
   const g = play({ seed: 1234, scenario: 'sweep', timeLimit: 52, difficulty: 2 });
   const hash = createHash('sha256').update(outcome(g)).digest('hex').slice(0, 16);

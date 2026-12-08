@@ -57,3 +57,10 @@ export function soloSetupProblem(setup) {
   if (!Array.isArray(setup.faces) || setup.faces.length > 1 || setup.faces.some((f) => !BOSS_FACES.includes(f))) return 'bad portrait';
   return null;
 }
+
+// A results table row (results.forAccount) in the shape achievement checks read.
+export const asResult = (row) => ({
+  won: !!row.won, rank: row.rank, weeks: row.weeks, difficulty: row.difficulty, scenario: row.scenario, timeLimit: row.time_limit,
+  mode: row.mode, humans: row.humans, players: row.players, seat: row.seat, tally: row.tally,
+  standings: row.summary.standings, rankLog: row.summary.rankLog,
+});
