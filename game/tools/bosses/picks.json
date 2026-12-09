@@ -23,6 +23,18 @@
     "seed": 760580137,
     "pick": 1
   },
+  "biker": {
+    "seed": 25212900,
+    "pick": 1
+  },
+  "bouncer": {
+    "seed": 438981451,
+    "pick": 0
+  },
+  "bounty": {
+    "seed": 674859776,
+    "pick": 1
+  },
   "brawler": {
     "seed": 529207374,
     "pick": 1
@@ -31,13 +43,41 @@
     "seed": 339782941,
     "pick": 2
   },
+  "chemist": {
+    "seed": 327372322,
+    "pick": 0
+  },
+  "courier": {
+    "seed": 935928086,
+    "pick": 2
+  },
+  "cyborg": {
+    "seed": 21299207,
+    "pick": 1
+  },
+  "dealer": {
+    "seed": 748697550,
+    "pick": 2
+  },
   "decker": {
     "seed": 433282257,
+    "pick": 2
+  },
+  "diva": {
+    "seed": 396122277,
     "pick": 2
   },
   "don": {
     "seed": 173133248,
     "pick": 1
+  },
+  "drifter": {
+    "seed": 349436545,
+    "pick": 3
+  },
+  "duchess": {
+    "seed": 823383072,
+    "pick": 2
   },
   "enforcer": {
     "seed": 468931423,
@@ -55,6 +95,18 @@
     "seed": 748741427,
     "pick": 2
   },
+  "ghoul": {
+    "seed": 43554024,
+    "pick": 0
+  },
+  "hitman": {
+    "seed": 572089328,
+    "pick": 3
+  },
+  "idol": {
+    "seed": 713608125,
+    "pick": 1
+  },
   "kingpin": {
     "seed": 23104015,
     "pick": 3
@@ -71,20 +123,96 @@
     "seed": 325503730,
     "pick": 1
   },
+  "mechanic": {
+    "seed": 84556209,
+    "pick": 1
+  },
+  "medic": {
+    "seed": 824947327,
+    "pick": 0
+  },
+  "monk": {
+    "seed": 839543880,
+    "pick": 1
+  },
+  "netghost": {
+    "seed": 441566189,
+    "pick": 3
+  },
+  "oracle": {
+    "seed": 396025769,
+    "pick": 1
+  },
+  "patriarch": {
+    "seed": 491227269,
+    "pick": 0
+  },
+  "pitboss": {
+    "seed": 265254549,
+    "pick": 2
+  },
+  "preacher": {
+    "seed": 413528123,
+    "pick": 3
+  },
+  "prophet": {
+    "seed": 475950147,
+    "pick": 1
+  },
+  "punk": {
+    "seed": 821706639,
+    "pick": 3
+  },
+  "queen": {
+    "seed": 573272199,
+    "pick": 3
+  },
   "rigger": {
     "seed": 808090643,
+    "pick": 1
+  },
+  "ronin": {
+    "seed": 36168881,
     "pick": 1
   },
   "samurai": {
     "seed": 213563911,
     "pick": 2
   },
+  "scaled": {
+    "seed": 439478013,
+    "pick": 3
+  },
   "shaman": {
     "seed": 993824981,
     "pick": 1
   },
+  "shark": {
+    "seed": 972088416,
+    "pick": 3
+  },
   "smith": {
     "seed": 746511398,
     "pick": 3
+  },
+  "smuggler": {
+    "seed": 539847943,
+    "pick": 2
+  },
+  "sniper": {
+    "seed": 420725544,
+    "pick": 3
+  },
+  "tycoon": {
+    "seed": 472706759,
+    "pick": 3
+  },
+  "veteran": {
+    "seed": 328406994,
+    "pick": 2
+  },
+  "witch": {
+    "seed": 135848634,
+    "pick": 2
   }
 }
