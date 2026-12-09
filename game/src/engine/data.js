@@ -315,6 +315,10 @@ export const BOSS_NAMES = ['You', 'Madame Kreel', 'The Ferryman', 'Iso Varga', '
 // Boss portraits (src/ui/bosses/<id>.png). Human players pick from BOSS_FACES; AI bosses get the
 // robotic AI_FACES so they never take a portrait a player might want.
 export const BOSS_FACES = ['fixer', 'kingpin', 'rigger', 'enforcer', 'exec', 'samurai', 'shaman', 'decker',
-  'matriarch', 'ganger', 'mage', 'captain', 'smith', 'brawler', 'masked', 'don'];
+  'matriarch', 'ganger', 'mage', 'captain', 'smith', 'brawler', 'masked', 'don',
+  'medic', 'preacher', 'diva', 'bouncer', 'patriarch', 'courier', 'sniper', 'chemist',
+  'duchess', 'biker', 'witch', 'netghost', 'pitboss', 'bounty', 'monk', 'tycoon',
+  'punk', 'smuggler', 'cyborg', 'ronin', 'queen', 'dealer', 'mechanic', 'oracle',
+  'hitman', 'idol', 'shark', 'ghoul', 'scaled', 'drifter', 'veteran', 'prophet'];
 export const AI_FACES = ['ai-chrome', 'ai-cracked', 'ai-screen', 'ai-drone', 'ai-doll', 'ai-skull'];
 export const BOSS_COLORS = ['#3ee6c1', '#ff5d73', '#ffb547', '#8f7bff', '#5db4ff', '#e070ff'];

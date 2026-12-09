@@ -164,7 +164,7 @@ defaults for their attack type.
 
 ## Boss portraits
 
-Players pick a portrait (and name) on the setup screen, or in the multiplayer lobby. There are 16
+Players pick a portrait (and name) on the setup screen, or in the multiplayer lobby. There are 48
 player portraits (`BOSS_FACES` in `src/engine/data.js`) and 6 robotic ones (`AI_FACES`) that only AI
 bosses get, so rivals never take a portrait a player wants. Online, the server keeps portraits unique.
 They're 128×128 scenes in `src/ui/bosses/`, from the same ComfyUI setup:
